@@ -119,7 +119,11 @@ final class Sync_Engine {
 		}
 		self::$syncing = true;
 		try {
-			$target->set_position( $mapped, $source->get_position( $term_id ) );
+			$position = $source->get_position( $term_id );
+			if ( null === $position ) {
+				return;
+			}
+			$target->set_position( $mapped, $position );
 			$this->touch_pair( $source, $term_id, $target, $mapped, $source->id() );
 			Logger::add( 'order', 'Folder order synchronized.', array( 'source' => $source->label(), 'target' => $target->label() ) );
 		} finally {
@@ -160,14 +164,20 @@ final class Sync_Engine {
 		$mode = Plugin::settings()['conflict_mode'];
 		if ( 'etch' === $mode && 'etch' !== $source->id() ) {
 			$mapped = $this->mapped_term_id( $source, $term_id, $this->etch );
-			$term   = $mapped ? $this->etch->get_term( $mapped ) : null;
-			$source = $this->etch;
-			$target = $this->external;
+			if ( $mapped ) {
+				$term    = $this->etch->get_term( $mapped );
+				$term_id = $mapped;
+				$source  = $this->etch;
+				$target  = $this->external;
+			}
 		} elseif ( 'external' === $mode && 'etch' === $source->id() ) {
 			$mapped = $this->mapped_term_id( $source, $term_id, $this->external );
-			$term   = $mapped ? $this->external->get_term( $mapped ) : null;
-			$source = $this->external;
-			$target = $this->etch;
+			if ( $mapped ) {
+				$term    = $this->external->get_term( $mapped );
+				$term_id = $mapped;
+				$source  = $this->external;
+				$target  = $this->etch;
+			}
 		}
 		if ( ! $term ) {
 			return;
@@ -208,7 +218,10 @@ final class Sync_Engine {
 				return;
 			}
 
-			$target->set_position( $target_id, $source->get_position( $term_id ) );
+			$position = $source->get_position( $term_id );
+			if ( null !== $position ) {
+				$target->set_position( $target_id, $position );
+			}
 			$this->map_terms( $source, $term_id, $target, $target_id );
 			$this->touch_pair( $source, $term_id, $target, $target_id, $source->id() );
 			Logger::add( $event, "Folder {$event} synchronized.", array( 'folder' => $term->name, 'source' => $source->label(), 'target' => $target->label() ) );
@@ -398,7 +411,10 @@ final class Sync_Engine {
 			$target_id = (int) $created['term_id'];
 		}
 
-		$target->set_position( $target_id, $source->get_position( (int) $term->term_id ) );
+		$position = $source->get_position( (int) $term->term_id );
+		if ( null !== $position ) {
+			$target->set_position( $target_id, $position );
+		}
 		$this->map_terms( $source, (int) $term->term_id, $target, $target_id );
 		$this->touch_pair( $source, (int) $term->term_id, $target, $target_id, $source->id() );
 		return $target_id;
