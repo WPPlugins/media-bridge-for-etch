@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.0
 Requires PHP: 8.3
-Stable tag: 1.1
+Stable tag: 1.1.1
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -75,6 +75,10 @@ Media Bridge uses WordPress capabilities rather than maintaining a separate role
 3. The Etch Collections tab inside the WordPress media selector for browsing organized media without leaving the editor.
 
 == Changelog ==
+
+= 1.1.1 =
+
+* Improved bulk selection with reliable Shift-click checkbox ranges, clearer collection guidance, collection-aware actions, and a dedicated Clear selection action.
 
 = 1.1 =
 * Enforced the Etch dependency with activation and runtime checks, preventing the bridge from starting unless Etch is installed and active.

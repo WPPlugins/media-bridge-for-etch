@@ -482,6 +482,13 @@ body.uplink-mbe-upload-only .media-frame-content {
 	white-space: nowrap;
 }
 
+.uplink-mbe-selection-help {
+	max-width: 330px;
+	color: var(--mbe-muted);
+	font-size: 12px;
+	line-height: 1.35;
+}
+
 .uplink-mbe-media-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--mbe-card-min, 240px)), 1fr));

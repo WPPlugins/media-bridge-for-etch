@@ -25,6 +25,7 @@
 		bulkAdd: document.getElementById( 'uplink-mbe-bulk-add' ),
 		bulkRemove: document.getElementById( 'uplink-mbe-bulk-remove' ),
 		bulkClear: document.getElementById( 'uplink-mbe-bulk-clear' ),
+		bulkDeselect: document.getElementById( 'uplink-mbe-bulk-deselect' ),
 		bulkDelete: document.getElementById( 'uplink-mbe-bulk-delete' ),
 		upload: document.getElementById( 'uplink-mbe-upload-media' ),
 		newCollection: document.getElementById( 'uplink-mbe-new-collection' ),
@@ -325,7 +326,7 @@
 
 	function renderBulkCollections() {
 		elements.bulkCollection.replaceChildren();
-		const placeholder = createElement( 'option', '', config.strings.parentCollection );
+		const placeholder = createElement( 'option', '', config.strings.chooseCollection );
 		placeholder.value = '';
 		elements.bulkCollection.append( placeholder );
 		state.collections.forEach( ( collection ) => {
@@ -333,6 +334,31 @@
 			option.value = String( collection.id );
 			elements.bulkCollection.append( option );
 		} );
+		updateBulkCollectionActions();
+	}
+
+	function updateBulkCollectionActions() {
+		const collectionChosen = Boolean( elements.bulkCollection.value );
+		elements.bulkAdd.disabled = ! collectionChosen;
+		elements.bulkRemove.disabled = ! collectionChosen;
+	}
+
+	function selectMedia( event, media, index ) {
+		if ( event.shiftKey && selectionAnchor >= 0 ) {
+			if ( ! event.ctrlKey && ! event.metaKey ) {
+				state.selected.clear();
+			}
+			const start = Math.min( selectionAnchor, index );
+			const end = Math.max( selectionAnchor, index );
+			state.media.slice( start, end + 1 ).forEach( ( item ) => state.selected.add( item.id ) );
+		} else if ( state.selected.has( media.id ) ) {
+			state.selected.delete( media.id );
+		} else {
+			state.selected.add( media.id );
+		}
+		selectionAnchor = index;
+		renderGrid();
+		updateSelectionTools();
 	}
 
 	function renderGrid() {
@@ -354,6 +380,14 @@
 			checkbox.value = String( media.id );
 			checkbox.checked = state.selected.has( media.id );
 			checkbox.setAttribute( 'aria-label', `Select ${ media.title }` );
+			selectLabel.title = config.strings.selectHelp;
+			checkbox.addEventListener( 'click', ( event ) => {
+				if ( ! event.shiftKey ) {
+					return;
+				}
+				event.preventDefault();
+				selectMedia( event, media, mediaIndex );
+			} );
 			checkbox.addEventListener( 'change', () => {
 				if ( checkbox.checked ) {
 					state.selected.add( media.id );
@@ -455,21 +489,7 @@
 		}
 
 		event.preventDefault();
-		if ( event.shiftKey && selectionAnchor >= 0 ) {
-			if ( ! event.ctrlKey && ! event.metaKey ) {
-				state.selected.clear();
-			}
-			const start = Math.min( selectionAnchor, index );
-			const end = Math.max( selectionAnchor, index );
-			state.media.slice( start, end + 1 ).forEach( ( item ) => state.selected.add( item.id ) );
-		} else if ( state.selected.has( media.id ) ) {
-			state.selected.delete( media.id );
-		} else {
-			state.selected.add( media.id );
-		}
-		selectionAnchor = index;
-		renderGrid();
-		updateSelectionTools();
+		selectMedia( event, media, index );
 	}
 
 	function updateSelectionTools() {
@@ -849,7 +869,14 @@
 			assignMedia( Array.from( state.selected ), Number( elements.bulkCollection.value ), 'remove' );
 		}
 	} );
+	elements.bulkCollection.addEventListener( 'change', updateBulkCollectionActions );
 	elements.bulkClear.addEventListener( 'click', () => assignMedia( Array.from( state.selected ), 0, 'clear' ) );
+	elements.bulkDeselect.addEventListener( 'click', () => {
+		state.selected.clear();
+		selectionAnchor = -1;
+		renderGrid();
+		updateSelectionTools();
+	} );
 	elements.bulkDelete.addEventListener( 'click', () => deleteMedia( Array.from( state.selected ) ) );
 	if ( elements.newCollection ) {
 		elements.newCollection.addEventListener( 'click', () => openCollectionModal() );

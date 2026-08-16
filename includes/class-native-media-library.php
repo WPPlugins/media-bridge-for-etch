@@ -96,6 +96,7 @@ final class Native_Media_Library {
 					'altTextPresent'       => __( 'Alt text provided', 'media-bridge-for-etch' ),
 					'attachmentSaved'      => __( 'Attachment changes saved.', 'media-bridge-for-etch' ),
 					'clear'                => __( 'Move to Uncategorized', 'media-bridge-for-etch' ),
+					'chooseCollection'     => __( 'Choose a collection…', 'media-bridge-for-etch' ),
 					'collections'          => __( 'Collections', 'media-bridge-for-etch' ),
 					'collectionName'       => __( 'Collection name', 'media-bridge-for-etch' ),
 					'copied'               => __( 'File path copied.', 'media-bridge-for-etch' ),
@@ -127,6 +128,7 @@ final class Native_Media_Library {
 					'saveAltText'          => __( 'Save changes', 'media-bridge-for-etch' ),
 					'selectMedia'          => __( 'Select', 'media-bridge-for-etch' ),
 					'selected'             => __( 'selected', 'media-bridge-for-etch' ),
+					'selectHelp'           => __( 'Select this item. Shift-click to select a range.', 'media-bridge-for-etch' ),
 					'uncategorized'        => __( 'Uncategorized', 'media-bridge-for-etch' ),
 					'upload'               => __( 'Upload media', 'media-bridge-for-etch' ),
 				),
@@ -191,12 +193,14 @@ final class Native_Media_Library {
 								<button type="submit" class="button"><?php esc_html_e( 'Search', 'media-bridge-for-etch' ); ?></button>
 							</form>
 							<div class="uplink-mbe-selection-tools" id="uplink-mbe-selection-tools" hidden>
-								<span id="uplink-mbe-selection-count"></span>
+								<span id="uplink-mbe-selection-count" aria-live="polite"></span>
+								<span class="uplink-mbe-selection-help" id="uplink-mbe-selection-help"><?php esc_html_e( 'Choose a collection to enable its Add and Remove actions. Shift-click checkboxes to select a range.', 'media-bridge-for-etch' ); ?></span>
 								<label class="screen-reader-text" for="uplink-mbe-bulk-collection"><?php esc_html_e( 'Choose a collection', 'media-bridge-for-etch' ); ?></label>
-								<select id="uplink-mbe-bulk-collection"></select>
-								<button type="button" class="button" id="uplink-mbe-bulk-add"><?php esc_html_e( 'Add', 'media-bridge-for-etch' ); ?></button>
-								<button type="button" class="button" id="uplink-mbe-bulk-remove"><?php esc_html_e( 'Remove', 'media-bridge-for-etch' ); ?></button>
+								<select id="uplink-mbe-bulk-collection" aria-describedby="uplink-mbe-selection-help"></select>
+								<button type="button" class="button" id="uplink-mbe-bulk-add" disabled><?php esc_html_e( 'Add to collection', 'media-bridge-for-etch' ); ?></button>
+								<button type="button" class="button" id="uplink-mbe-bulk-remove" disabled><?php esc_html_e( 'Remove from collection', 'media-bridge-for-etch' ); ?></button>
 								<button type="button" class="button" id="uplink-mbe-bulk-clear"><?php esc_html_e( 'Uncategorize', 'media-bridge-for-etch' ); ?></button>
+								<button type="button" class="button" id="uplink-mbe-bulk-deselect"><?php esc_html_e( 'Clear selection', 'media-bridge-for-etch' ); ?></button>
 								<button type="button" class="button button-link-delete" id="uplink-mbe-bulk-delete"><?php esc_html_e( 'Delete permanently', 'media-bridge-for-etch' ); ?></button>
 							</div>
 						</div>
