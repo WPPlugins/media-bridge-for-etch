@@ -38,19 +38,25 @@ final class Admin {
 	public function sanitize_settings( mixed $input ): array {
 		$input     = is_array( $input ) ? $input : array();
 		$providers = array_keys( $this->plugin->providers() );
-		$provider  = sanitize_key( $input['provider'] ?? 'wicked' );
-		if ( 'etch' === $provider || ! in_array( $provider, $providers, true ) ) {
-			$provider = 'wicked';
+		$provider  = sanitize_key( $input['provider'] ?? 'native' );
+		if ( 'native' !== $provider && ( 'etch' === $provider || ! in_array( $provider, $providers, true ) ) ) {
+			$provider = 'native';
 		}
 		$mode = sanitize_key( $input['conflict_mode'] ?? 'latest' );
 		if ( ! in_array( $mode, array( 'latest', 'etch', 'external' ), true ) ) {
 			$mode = 'latest';
+		}
+		$appearance = sanitize_key( $input['appearance'] ?? 'auto' );
+		if ( ! in_array( $appearance, array( 'auto', 'light', 'dark' ), true ) ) {
+			$appearance = 'auto';
 		}
 		return array(
 			'enabled'          => empty( $input['enabled'] ) ? 0 : 1,
 			'provider'         => $provider,
 			'conflict_mode'    => $mode,
 			'sync_deletions'   => empty( $input['sync_deletions'] ) ? 0 : 1,
+			'native_pagination' => empty( $input['native_pagination'] ) ? 0 : 1,
+			'appearance'       => $appearance,
 			'deep_folder_mode' => 'nearest_parent',
 		);
 	}
@@ -94,15 +100,16 @@ final class Admin {
 		}
 		$settings  = Plugin::settings();
 		$providers = $this->plugin->providers();
-		$external  = $providers[ $settings['provider'] ] ?? $providers['wicked'];
+		$native    = 'native' === $settings['provider'];
+		$external  = $native ? null : ( $providers[ $settings['provider'] ] ?? $providers['wicked'] );
 		$etch_ok   = $providers['etch']->is_available();
-		$ext_ok    = $external->is_available();
-		$connected = $settings['enabled'] && $etch_ok && $ext_ok;
+		$ext_ok    = $native || $external->is_available();
+		$connected = $etch_ok && ( $native || ( $settings['enabled'] && $ext_ok ) );
 		$logs      = Logger::all();
 		?>
 		<div class="wrap uplink-mbe-wrap">
 			<h1><?php esc_html_e( 'Media Bridge for Etch', 'media-bridge-for-etch' ); ?></h1>
-			<p class="uplink-mbe-intro"><?php esc_html_e( 'Keep Etch Collections synchronized with a client-facing WordPress media folder provider.', 'media-bridge-for-etch' ); ?></p>
+			<p class="uplink-mbe-intro"><?php esc_html_e( 'Manage Etch Collections directly in WordPress, or synchronize them with a supported media folder plugin.', 'media-bridge-for-etch' ); ?></p>
 
 			<?php $this->notices(); ?>
 
@@ -110,28 +117,48 @@ final class Admin {
 				<section class="uplink-mbe-card uplink-mbe-status-card">
 					<div>
 						<span class="uplink-mbe-eyebrow"><?php esc_html_e( 'Bridge status', 'media-bridge-for-etch' ); ?></span>
-						<h2><?php echo $connected ? esc_html__( 'Connected', 'media-bridge-for-etch' ) : esc_html__( 'Needs attention', 'media-bridge-for-etch' ); ?></h2>
+						<h2><?php echo $connected ? ( $native ? esc_html__( 'Ready', 'media-bridge-for-etch' ) : esc_html__( 'Connected', 'media-bridge-for-etch' ) ) : esc_html__( 'Needs attention', 'media-bridge-for-etch' ); ?></h2>
 					</div>
 					<span class="uplink-mbe-status <?php echo $connected ? 'is-connected' : 'is-disconnected'; ?>" role="status" aria-live="polite"><?php echo $connected ? esc_html__( 'Active', 'media-bridge-for-etch' ) : esc_html__( 'Inactive', 'media-bridge-for-etch' ); ?></span>
 					<dl class="uplink-mbe-stats">
 						<div><dt><?php esc_html_e( 'Etch', 'media-bridge-for-etch' ); ?></dt><dd><?php echo $etch_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
-						<div><dt><?php echo esc_html( $external->label() ); ?></dt><dd><?php echo $ext_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
-						<div><dt><?php esc_html_e( 'Conflict policy', 'media-bridge-for-etch' ); ?></dt><dd><?php echo esc_html( $this->conflict_label( $settings['conflict_mode'], $external->label() ) ); ?></dd></div>
+						<?php if ( $native ) : ?>
+							<div><dt><?php esc_html_e( 'Mode', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Native Etch Collections', 'media-bridge-for-etch' ); ?></dd></div>
+							<div><dt><?php esc_html_e( 'Third-party folders', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Not required', 'media-bridge-for-etch' ); ?></dd></div>
+						<?php else : ?>
+							<div><dt><?php echo esc_html( $external->label() ); ?></dt><dd><?php echo $ext_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
+							<div><dt><?php esc_html_e( 'Conflict policy', 'media-bridge-for-etch' ); ?></dt><dd><?php echo esc_html( $this->conflict_label( $settings['conflict_mode'], $external->label() ) ); ?></dd></div>
+						<?php endif; ?>
 					</dl>
 				</section>
 
 				<section class="uplink-mbe-card">
-					<h2><?php esc_html_e( 'Bridge settings', 'media-bridge-for-etch' ); ?></h2>
+					<h2><?php esc_html_e( 'Media organization mode', 'media-bridge-for-etch' ); ?></h2>
 					<form action="options.php" method="post">
 						<?php settings_fields( 'uplink_mbe_settings_group' ); ?>
-						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[enabled]" value="1" <?php checked( $settings['enabled'] ); ?>><span><?php esc_html_e( 'Enable automatic synchronization', 'media-bridge-for-etch' ); ?></span></label>
-
-						<label for="uplink-mbe-provider"><?php esc_html_e( 'Client-side provider', 'media-bridge-for-etch' ); ?></label>
+						<label for="uplink-mbe-provider"><?php esc_html_e( 'Mode', 'media-bridge-for-etch' ); ?></label>
 						<select id="uplink-mbe-provider" name="uplink_mbe_settings[provider]">
+							<option value="native" <?php selected( $settings['provider'], 'native' ); ?>><?php esc_html_e( 'Etch Collections — no third-party plugin', 'media-bridge-for-etch' ); ?></option>
 							<?php foreach ( $providers as $id => $provider ) : if ( 'etch' === $id ) { continue; } ?>
 								<option value="<?php echo esc_attr( $id ); ?>" <?php selected( $settings['provider'], $id ); ?>><?php echo esc_html( $provider->label() . ( $provider->is_available() ? '' : ' — not detected' ) ); ?></option>
 							<?php endforeach; ?>
 						</select>
+						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[native_pagination]" value="1" <?php checked( $settings['native_pagination'] ); ?>><span><?php esc_html_e( 'Use numbered pagination in Etch Collections', 'media-bridge-for-etch' ); ?></span></label>
+						<p class="description"><?php esc_html_e( 'Disabled by default. When disabled, more media loads automatically while scrolling.', 'media-bridge-for-etch' ); ?></p>
+						<label for="uplink-mbe-appearance"><?php esc_html_e( 'Appearance', 'media-bridge-for-etch' ); ?></label>
+						<select id="uplink-mbe-appearance" name="uplink_mbe_settings[appearance]">
+							<option value="auto" <?php selected( $settings['appearance'], 'auto' ); ?>><?php esc_html_e( 'Auto — match device', 'media-bridge-for-etch' ); ?></option>
+							<option value="light" <?php selected( $settings['appearance'], 'light' ); ?>><?php esc_html_e( 'Light', 'media-bridge-for-etch' ); ?></option>
+							<option value="dark" <?php selected( $settings['appearance'], 'dark' ); ?>><?php esc_html_e( 'Dark', 'media-bridge-for-etch' ); ?></option>
+						</select>
+						<p class="description"><?php esc_html_e( 'Controls the Etch Collections library and its WordPress media-selection tab.', 'media-bridge-for-etch' ); ?></p>
+						<?php if ( $native ) : ?>
+							<input type="hidden" name="uplink_mbe_settings[enabled]" value="1">
+							<input type="hidden" name="uplink_mbe_settings[conflict_mode]" value="<?php echo esc_attr( $settings['conflict_mode'] ); ?>">
+							<input type="hidden" name="uplink_mbe_settings[sync_deletions]" value="<?php echo esc_attr( $settings['sync_deletions'] ); ?>">
+							<p class="description"><?php esc_html_e( 'Use Media > Etch Collections to organize attachments without Wicked Folders or HappyFiles.', 'media-bridge-for-etch' ); ?></p>
+						<?php else : ?>
+						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[enabled]" value="1" <?php checked( $settings['enabled'] ); ?>><span><?php esc_html_e( 'Enable automatic synchronization', 'media-bridge-for-etch' ); ?></span></label>
 
 						<label for="uplink-mbe-conflict"><?php esc_html_e( 'Conflict resolution', 'media-bridge-for-etch' ); ?></label>
 						<select id="uplink-mbe-conflict" name="uplink_mbe_settings[conflict_mode]">
@@ -146,11 +173,18 @@ final class Admin {
 
 						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[sync_deletions]" value="1" <?php checked( $settings['sync_deletions'] ); ?>><span><?php esc_html_e( 'Synchronize folder deletions', 'media-bridge-for-etch' ); ?></span></label>
 						<p class="description uplink-mbe-warning"><?php esc_html_e( 'Disabled by default. When enabled, deleting a mapped folder deletes its counterpart.', 'media-bridge-for-etch' ); ?></p>
+						<?php endif; ?>
 						<?php submit_button(); ?>
 					</form>
 				</section>
 			</div>
 
+			<?php if ( $native ) : ?>
+			<section class="uplink-mbe-card uplink-mbe-tools">
+				<div><h2><?php esc_html_e( 'Organize the media library', 'media-bridge-for-etch' ); ?></h2><p><?php esc_html_e( 'Create two-level Etch Collections, upload media, and assign attachments from one dedicated screen.', 'media-bridge-for-etch' ); ?></p></div>
+				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'upload.php?page=etch-collections' ) ); ?>"><?php esc_html_e( 'Open Etch Collections', 'media-bridge-for-etch' ); ?></a>
+			</section>
+			<?php else : ?>
 			<section class="uplink-mbe-card uplink-mbe-tools">
 				<div><h2><?php esc_html_e( 'Reconcile the bridge', 'media-bridge-for-etch' ); ?></h2><p><?php esc_html_e( 'Match existing folders by hierarchical path, create missing counterparts, and synchronize attachment assignments. Client-side folders deeper than two levels remain intact and use their nearest two-level ancestor in Etch.', 'media-bridge-for-etch' ); ?></p></div>
 				<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
@@ -159,7 +193,9 @@ final class Admin {
 					<?php submit_button( __( 'Run reconciliation', 'media-bridge-for-etch' ), 'secondary', 'submit', false, $connected ? array() : array( 'disabled' => 'disabled' ) ); ?>
 				</form>
 			</section>
+			<?php endif; ?>
 
+			<?php if ( ! $native ) : ?>
 			<section class="uplink-mbe-card">
 				<div class="uplink-mbe-log-header"><div><h2><?php esc_html_e( 'Sync history', 'media-bridge-for-etch' ); ?></h2><p><?php esc_html_e( 'The latest 200 bridge events are retained.', 'media-bridge-for-etch' ); ?></p></div>
 				<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post"><input type="hidden" name="action" value="uplink_mbe_clear_log"><?php wp_nonce_field( 'uplink_mbe_clear_log' ); ?><?php submit_button( __( 'Clear history', 'media-bridge-for-etch' ), 'link-delete', 'submit', false ); ?></form></div>
@@ -170,6 +206,7 @@ final class Admin {
 				<?php foreach ( $logs as $entry ) : ?><tr><td><?php echo esc_html( get_date_from_gmt( $entry['time'], 'M j, Y g:i:s a' ) ); ?></td><td><span class="uplink-mbe-event"><?php echo esc_html( ucfirst( $entry['type'] ) ); ?></span></td><td><?php echo esc_html( $entry['message'] ); ?><?php if ( ! empty( $entry['context'] ) ) : ?><small><?php echo esc_html( implode( ' · ', array_map( fn( $k, $v ) => "$k: $v", array_keys( $entry['context'] ), $entry['context'] ) ) ); ?></small><?php endif; ?></td></tr><?php endforeach; ?>
 				</tbody></table><?php endif; ?>
 			</section>
+			<?php endif; ?>
 		</div>
 		<?php
 	}

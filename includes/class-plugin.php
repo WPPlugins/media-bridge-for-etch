@@ -20,8 +20,41 @@ final class Plugin {
 		return self::$instance;
 	}
 
+	public static function bootstrap(): void {
+		if ( ! self::etch_is_active() ) {
+			if ( is_admin() ) {
+				add_action( 'admin_notices', array( self::class, 'dependency_notice' ) );
+			}
+			return;
+		}
+		self::instance();
+	}
+
 	public static function activate(): void {
+		if ( ! self::etch_is_active() ) {
+			wp_die(
+				esc_html__( 'Media Bridge for Etch requires the Etch plugin to be installed and active.', 'media-bridge-for-etch' ),
+				esc_html__( 'Etch is required', 'media-bridge-for-etch' ),
+				array( 'back_link' => true )
+			);
+		}
 		self::migrate_options();
+	}
+
+	public static function dependency_notice(): void {
+		if ( ! current_user_can( 'activate_plugins' ) ) {
+			return;
+		}
+		?>
+		<div class="notice notice-error"><p><?php esc_html_e( 'Media Bridge for Etch is inactive because the required Etch plugin is not active.', 'media-bridge-for-etch' ); ?></p></div>
+		<?php
+	}
+
+	private static function etch_is_active(): bool {
+		if ( ! function_exists( 'is_plugin_active' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		return is_plugin_active( 'etch/etch.php' );
 	}
 
 	private function __construct() {
@@ -33,13 +66,14 @@ final class Plugin {
 		);
 		add_action( 'init', array( $this, 'boot' ), 100 );
 		if ( is_admin() ) {
+			new Native_Media_Library( $this->providers['etch'] );
 			new Admin( $this );
 		}
 	}
 
 	public function boot(): void {
 		$settings = self::settings();
-		if ( empty( $settings['enabled'] ) ) {
+		if ( 'native' === $settings['provider'] || empty( $settings['enabled'] ) ) {
 			return;
 		}
 		$external = $this->providers[ $settings['provider'] ] ?? null;
@@ -57,6 +91,9 @@ final class Plugin {
 	public function engine(): ?Sync_Engine {
 		if ( ! $this->engine ) {
 			$settings = self::settings();
+			if ( 'native' === $settings['provider'] ) {
+				return null;
+			}
 			$external = $this->providers[ $settings['provider'] ] ?? null;
 			if ( $external && $this->providers['etch']->is_available() && $external->is_available() ) {
 				$this->engine = new Sync_Engine( $this->providers['etch'], $external );
@@ -68,9 +105,11 @@ final class Plugin {
 	public static function defaults(): array {
 		return array(
 			'enabled'          => 1,
-			'provider'         => 'wicked',
+			'provider'         => 'native',
 			'conflict_mode'    => 'latest',
 			'sync_deletions'   => 0,
+			'native_pagination' => 0,
+			'appearance'       => 'auto',
 			'deep_folder_mode' => 'nearest_parent',
 		);
 	}
