@@ -66,9 +66,73 @@ final class Plugin {
 		);
 		add_action( 'init', array( $this, 'boot' ), 100 );
 		if ( is_admin() ) {
+			add_action( 'admin_enqueue_scripts', array( $this, 'command_palette_assets' ), 20 );
 			new Native_Media_Library( $this->providers['etch'] );
 			new Admin( $this );
 		}
+	}
+
+	/**
+	 * Add searchable shortcuts for the two plugin screens to the wp-admin
+	 * Command Palette. The command names intentionally match the commands
+	 * WordPress generates from the Media submenu, enriching those entries
+	 * instead of displaying duplicates.
+	 */
+	public function command_palette_assets(): void {
+		$settings = self::settings();
+		$commands = array();
+
+		if ( 'native' === $settings['provider'] && current_user_can( 'upload_files' ) ) {
+			$manager_label = trim( (string) ( $settings['manager_label'] ?? '' ) );
+			if ( '' === $manager_label ) {
+				$manager_label = __( 'Etch Collections', 'media-bridge-for-etch' );
+			}
+			$commands[] = array(
+				'name'        => 'upload.php-etch-collections',
+				/* translators: %s is the administrator-defined media manager label. */
+				'label'       => sprintf( __( 'Go to: Media > %s', 'media-bridge-for-etch' ), $manager_label ),
+				'searchLabel' => sprintf( '%s Etch Etch Collections media manager', $manager_label ),
+				'keywords'    => array( 'Etch', 'Etch Collections', 'media', 'manager', $manager_label ),
+				'url'         => admin_url( 'upload.php?page=etch-collections' ),
+			);
+
+			if ( ! empty( $settings['default_media_screen'] ) ) {
+				$commands[] = array(
+					'name'        => 'upload.php',
+					'label'       => __( 'Go to: Media', 'media-bridge-for-etch' ),
+					'searchLabel' => __( 'Media', 'media-bridge-for-etch' ),
+					'keywords'    => array( 'media' ),
+					'url'         => admin_url( 'upload.php?page=etch-collections' ),
+				);
+			}
+		}
+
+		if ( current_user_can( 'manage_options' ) ) {
+			$commands[] = array(
+				'name'        => 'upload.php-media-bridge-for-etch',
+				'label'       => __( 'Go to: Media > Media Bridge', 'media-bridge-for-etch' ),
+				'searchLabel' => __( 'Media Bridge for Etch settings', 'media-bridge-for-etch' ),
+				'keywords'    => array( 'Etch', 'Media Bridge', 'settings', 'synchronization' ),
+				'url'         => admin_url( 'upload.php?page=media-bridge-for-etch' ),
+			);
+		}
+
+		if ( ! $commands ) {
+			return;
+		}
+
+		wp_enqueue_script(
+			'uplink-mbe-command-palette',
+			UPLINK_MBE_URL . 'assets/command-palette.js',
+			array( 'wp-core-commands', 'wp-data', 'wp-dom-ready' ),
+			UPLINK_MBE_VERSION,
+			true
+		);
+		wp_localize_script(
+			'uplink-mbe-command-palette',
+			'uplinkMbeCommandPalette',
+			array( 'commands' => $commands )
+		);
 	}
 
 	public function boot(): void {
@@ -110,6 +174,8 @@ final class Plugin {
 			'sync_deletions'   => 0,
 			'native_pagination' => 0,
 			'appearance'       => 'auto',
+			'manager_label'    => 'Etch Collections',
+			'default_media_screen' => 0,
 			'deep_folder_mode' => 'nearest_parent',
 		);
 	}

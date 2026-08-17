@@ -25,9 +25,10 @@ final class Native_Media_Library {
 	}
 
 	public function media_modal_assets(): void {
-		if ( ! current_user_can( 'upload_files' ) || ! $this->etch->is_available() ) {
+		if ( ! current_user_can( 'upload_files' ) || ! $this->etch->is_available() || 'native' !== Plugin::settings()['provider'] ) {
 			return;
 		}
+		$manager_label = $this->manager_label();
 
 		wp_enqueue_style( 'uplink-mbe-media-modal', UPLINK_MBE_URL . 'assets/media-modal.css', array( 'media-views' ), UPLINK_MBE_VERSION );
 		wp_enqueue_script( 'uplink-mbe-media-modal', UPLINK_MBE_URL . 'assets/media-modal.js', array( 'media-views', 'wp-util' ), UPLINK_MBE_VERSION, true );
@@ -43,14 +44,18 @@ final class Native_Media_Library {
 					'allMedia'       => __( 'All media', 'media-bridge-for-etch' ),
 					'altTextPresent' => __( 'Alt text provided', 'media-bridge-for-etch' ),
 					'empty'          => __( 'No media found in this collection.', 'media-bridge-for-etch' ),
-					'error'          => __( 'The Etch Collections library could not be loaded.', 'media-bridge-for-etch' ),
-					'heading'        => __( 'Browse Etch Collections', 'media-bridge-for-etch' ),
+					/* translators: %s is the administrator-defined media manager label. */
+					'error'          => sprintf( __( 'The %s library could not be loaded.', 'media-bridge-for-etch' ), $manager_label ),
+					/* translators: %s is the administrator-defined media manager label. */
+					'heading'        => sprintf( __( 'Browse %s', 'media-bridge-for-etch' ), $manager_label ),
 					'instructions'   => __( 'Choose a collection, then select one or more media items for the current field.', 'media-bridge-for-etch' ),
 					'loading'        => __( 'Loading media…', 'media-bridge-for-etch' ),
 					'search'         => __( 'Search media', 'media-bridge-for-etch' ),
-					'searchLabel'    => __( 'Search Etch Collections media', 'media-bridge-for-etch' ),
+					/* translators: %s is the administrator-defined media manager label. */
+					'searchLabel'    => sprintf( __( 'Search %s', 'media-bridge-for-etch' ), $manager_label ),
+					/* translators: %s is the media item title. */
 					'selectMedia'    => __( 'Select %s', 'media-bridge-for-etch' ),
-					'tab'            => __( 'Etch Collections', 'media-bridge-for-etch' ),
+					'tab'            => $manager_label,
 					'uncategorized'  => __( 'Uncategorized', 'media-bridge-for-etch' ),
 				),
 			)
@@ -58,13 +63,24 @@ final class Native_Media_Library {
 	}
 
 	public function menu(): void {
+		$settings = Plugin::settings();
+		if ( 'native' !== $settings['provider'] ) {
+			return;
+		}
+
+		$manager_label = $this->manager_label();
 		add_media_page(
-			__( 'Etch Collections', 'media-bridge-for-etch' ),
-			__( 'Etch Collections', 'media-bridge-for-etch' ),
+			$manager_label,
+			$manager_label,
 			'upload_files',
 			self::PAGE_SLUG,
-			array( $this, 'render' )
+			array( $this, 'render' ),
+			empty( $settings['default_media_screen'] ) ? null : 0
 		);
+
+		if ( ! empty( $settings['default_media_screen'] ) ) {
+			remove_submenu_page( 'upload.php', 'upload.php' );
+		}
 	}
 
 	public function assets( string $hook ): void {
@@ -103,6 +119,7 @@ final class Native_Media_Library {
 					'confirmDelete'        => __( 'Delete this collection? Media files will remain in the library.', 'media-bridge-for-etch' ),
 					'confirmDeleteSynced'  => __( 'Delete this collection? Media files will remain, but the mapped collection may also be deleted by the active bridge.', 'media-bridge-for-etch' ),
 					'confirmDeleteMedia'   => __( 'Permanently delete this media item and its files? This cannot be undone.', 'media-bridge-for-etch' ),
+					/* translators: %d is the number of selected media items. */
 					'confirmDeleteMediaBulk' => __( 'Permanently delete %d selected media items and their files? This cannot be undone.', 'media-bridge-for-etch' ),
 					'createCollection'     => __( 'Create collection', 'media-bridge-for-etch' ),
 					'deleteCollection'     => __( 'Delete collection', 'media-bridge-for-etch' ),
@@ -140,22 +157,27 @@ final class Native_Media_Library {
 		if ( ! current_user_can( 'upload_files' ) ) {
 			return;
 		}
-		$taxonomy   = get_taxonomy( $this->etch->taxonomy() );
-		$can_manage = $taxonomy && current_user_can( $taxonomy->cap->manage_terms );
-		$appearance = Plugin::settings()['appearance'];
+		$taxonomy     = get_taxonomy( $this->etch->taxonomy() );
+		$can_manage   = $taxonomy && current_user_can( $taxonomy->cap->manage_terms );
+		$appearance   = Plugin::settings()['appearance'];
+		$manager_label = $this->manager_label();
+		/* translators: %s is the administrator-defined media manager label. */
+		$about_label = sprintf( __( 'About %s', 'media-bridge-for-etch' ), $manager_label );
+		/* translators: %s is the administrator-defined media manager label. */
+		$info_description = sprintf( __( 'Organize WordPress media directly with %s. An item can belong to more than one collection.', 'media-bridge-for-etch' ), $manager_label );
 		?>
 		<div class="wrap uplink-mbe-native-wrap uplink-mbe-theme-<?php echo esc_attr( $appearance ); ?>">
 			<div class="uplink-mbe-native-heading">
 				<div class="uplink-mbe-native-title-group">
 					<div class="uplink-mbe-native-title-row">
-						<h1><?php esc_html_e( 'Etch Collections', 'media-bridge-for-etch' ); ?></h1>
-						<button type="button" class="uplink-mbe-info-toggle" id="uplink-mbe-info-toggle" aria-expanded="false" aria-controls="uplink-mbe-info-popup" aria-label="<?php esc_attr_e( 'About Etch Collections', 'media-bridge-for-etch' ); ?>">
+					<h1><?php echo esc_html( $manager_label ); ?></h1>
+					<button type="button" class="uplink-mbe-info-toggle" id="uplink-mbe-info-toggle" aria-expanded="false" aria-controls="uplink-mbe-info-popup" aria-label="<?php echo esc_attr( $about_label ); ?>">
 							<span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
 						</button>
 					</div>
 					<div class="uplink-mbe-info-popup" id="uplink-mbe-info-popup" role="region" aria-labelledby="uplink-mbe-info-title" hidden>
-						<h2 id="uplink-mbe-info-title"><?php esc_html_e( 'About Etch Collections', 'media-bridge-for-etch' ); ?></h2>
-						<p><?php esc_html_e( 'Organize WordPress media directly with Etch Collections. An item can belong to more than one collection.', 'media-bridge-for-etch' ); ?></p>
+					<h2 id="uplink-mbe-info-title"><?php echo esc_html( $about_label ); ?></h2>
+						<p><?php echo esc_html( $info_description ); ?></p>
 						<p><?php esc_html_e( 'Open an image to review its details. Use the footer checkbox, Ctrl/Command-click to select individual images, or Shift-click to select a range for bulk actions.', 'media-bridge-for-etch' ); ?></p>
 						<div class="uplink-mbe-alt-legend"><img src="<?php echo esc_url( UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg' ); ?>" alt="" aria-hidden="true"><span><?php esc_html_e( 'Accessibility icon: alt text is present', 'media-bridge-for-etch' ); ?></span></div>
 					</div>
@@ -269,6 +291,15 @@ final class Native_Media_Library {
 		</div>
 		<?php
 	}
+
+	/**
+	 * Return the administrator-defined client-facing media manager label.
+	 */
+	private function manager_label(): string {
+		$label = trim( (string) ( Plugin::settings()['manager_label'] ?? '' ) );
+		return '' !== $label ? $label : __( 'Etch Collections', 'media-bridge-for-etch' );
+	}
+
 
 	public function ajax_state(): void {
 		$this->verify_request( false, false );

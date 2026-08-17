@@ -2,9 +2,9 @@
 Contributors: stphnwlkr
 Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -16,6 +16,12 @@ Media Bridge for Etch adds a native Media > Etch Collections workspace for organ
 Wicked Folders and HappyFiles remain supported as optional bridge providers. Choose one under Media > Media Bridge when you want bidirectional synchronization instead of the native-only mode.
 
 To update the plugin settings, open Media > Media Bridge in the WordPress admin. The settings are located under the Media tab, not the Settings menu.
+
+WordPress 7.0 and newer also exposes the manager and Media Bridge settings through the Command Palette. The manager entry uses the administrator-defined label and is available only in native Etch Collections mode; it is hidden from both the Media menu and Command Palette while Wicked Folders or HappyFiles is selected. WordPress capability checks determine which entries each user can see.
+
+Administrators can white-label the native manager under Media > Media Bridge by changing the Media manager label. The default remains Etch Collections for existing sites. The custom name is used in the Media menu, manager title, information popup, WordPress media-selection tab, and Command Palette. Searching the Command Palette for Etch continues to find both the manager and Media Bridge settings, even when the manager uses a custom name.
+
+An additional option can make the native manager the default Media screen. It is disabled by default and applies only in Etch-only mode. When enabled, the Media menu opens the custom-labeled manager and the legacy Library submenu link is hidden. WordPress's legacy media library is not disabled: direct links from WordPress, plugins, bookmarks, and attachment workflows continue to work normally.
 
 Optional providers:
 
@@ -68,13 +74,24 @@ For rollback, restore the site backup for a complete restoration of provider-spe
 
 Media Bridge uses WordPress capabilities rather than maintaining a separate role system. Access to Media > Etch Collections and its media-selection tab requires the upload_files capability. Creating, renaming, moving, or deleting collections requires the Etch taxonomy's manage_terms capability, while assigning media requires its assign_terms capability. Editing attachment details requires edit access to that attachment, and permanent deletion requires delete access to that attachment. WordPress administrators and editors normally have all required capabilities; authors retain the limits configured by WordPress and any role-management plugin.
 
+The WordPress Command Palette follows the same rules. Users with upload_files can open the manager command while native mode is active. Only users with manage_options can see and open the Media Bridge settings command.
+
 == Screenshots ==
 
 1. The native Etch Collections media workspace with collection filtering, adjustable thumbnail sizing, bulk selection tools, and dark appearance.
 2. The in-place attachment details modal with previous and next navigation, alt-text editing, file metadata, and collection membership.
 3. The Etch Collections tab inside the WordPress media selector for browsing organized media without leaving the editor.
+4. The Media Bridge settings for choosing an organization mode, appearance, custom manager label, pagination, and optional default Media screen.
 
 == Changelog ==
+
+= 1.2.0 =
+
+* Added an administrator-defined white-label name for the native media manager while retaining Etch Collections as the default.
+* Applied the custom manager name consistently to the Media menu, page title, media-selection tab, information popup, settings guidance, pagination control, and manager callout.
+* Added capability-aware WordPress Command Palette entries for the manager and Media Bridge settings, with both discoverable by searching for Etch.
+* Hid the native manager menu and media-selection tab while Wicked Folders or HappyFiles is the active organization mode.
+* Added an off-by-default option to make the custom manager the primary Media destination and hide the legacy Library submenu link without disabling WordPress's native media library.
 
 = 1.1.1 =
 

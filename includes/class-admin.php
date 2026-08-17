@@ -50,6 +50,10 @@ final class Admin {
 		if ( ! in_array( $appearance, array( 'auto', 'light', 'dark' ), true ) ) {
 			$appearance = 'auto';
 		}
+		$manager_label = sanitize_text_field( $input['manager_label'] ?? '' );
+		if ( '' === trim( $manager_label ) ) {
+			$manager_label = 'Etch Collections';
+		}
 		return array(
 			'enabled'          => empty( $input['enabled'] ) ? 0 : 1,
 			'provider'         => $provider,
@@ -57,6 +61,8 @@ final class Admin {
 			'sync_deletions'   => empty( $input['sync_deletions'] ) ? 0 : 1,
 			'native_pagination' => empty( $input['native_pagination'] ) ? 0 : 1,
 			'appearance'       => $appearance,
+			'manager_label'    => $manager_label,
+			'default_media_screen' => empty( $input['default_media_screen'] ) ? 0 : 1,
 			'deep_folder_mode' => 'nearest_parent',
 		);
 	}
@@ -143,7 +149,10 @@ final class Admin {
 								<option value="<?php echo esc_attr( $id ); ?>" <?php selected( $settings['provider'], $id ); ?>><?php echo esc_html( $provider->label() . ( $provider->is_available() ? '' : ' — not detected' ) ); ?></option>
 							<?php endforeach; ?>
 						</select>
-						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[native_pagination]" value="1" <?php checked( $settings['native_pagination'] ); ?>><span><?php esc_html_e( 'Use numbered pagination in Etch Collections', 'media-bridge-for-etch' ); ?></span></label>
+						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[native_pagination]" value="1" <?php checked( $settings['native_pagination'] ); ?>><span><?php
+							/* translators: %s is the administrator-defined media manager label. */
+							printf( esc_html__( 'Use numbered pagination in %s', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
+						?></span></label>
 						<p class="description"><?php esc_html_e( 'Disabled by default. When disabled, more media loads automatically while scrolling.', 'media-bridge-for-etch' ); ?></p>
 						<label for="uplink-mbe-appearance"><?php esc_html_e( 'Appearance', 'media-bridge-for-etch' ); ?></label>
 						<select id="uplink-mbe-appearance" name="uplink_mbe_settings[appearance]">
@@ -151,13 +160,29 @@ final class Admin {
 							<option value="light" <?php selected( $settings['appearance'], 'light' ); ?>><?php esc_html_e( 'Light', 'media-bridge-for-etch' ); ?></option>
 							<option value="dark" <?php selected( $settings['appearance'], 'dark' ); ?>><?php esc_html_e( 'Dark', 'media-bridge-for-etch' ); ?></option>
 						</select>
-						<p class="description"><?php esc_html_e( 'Controls the Etch Collections library and its WordPress media-selection tab.', 'media-bridge-for-etch' ); ?></p>
+						<p class="description"><?php
+							/* translators: %s is the administrator-defined media manager label. */
+							printf( esc_html__( 'Controls the %s library and its WordPress media-selection tab.', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
+						?></p>
+						<label for="uplink-mbe-manager-label"><?php esc_html_e( 'Media manager label', 'media-bridge-for-etch' ); ?></label>
+						<input type="text" class="regular-text" id="uplink-mbe-manager-label" name="uplink_mbe_settings[manager_label]" value="<?php echo esc_attr( $settings['manager_label'] ); ?>" maxlength="80">
+						<p class="description"><?php esc_html_e( 'Changes the client-facing Media menu, page title, information popup, and media-selection tab. The default is Etch Collections.', 'media-bridge-for-etch' ); ?></p>
 						<?php if ( $native ) : ?>
+							<input type="hidden" name="uplink_mbe_settings[default_media_screen]" value="0">
+							<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[default_media_screen]" value="1" <?php checked( $settings['default_media_screen'] ); ?>><span><?php
+								/* translators: %s is the administrator-defined media manager label. */
+								printf( esc_html__( 'Make %s the default Media screen', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
+							?></span></label>
+							<p class="description"><?php esc_html_e( 'Changes the Media menu destination and hides its Library submenu link. The legacy WordPress media library remains available through direct links and is not disabled.', 'media-bridge-for-etch' ); ?></p>
 							<input type="hidden" name="uplink_mbe_settings[enabled]" value="1">
 							<input type="hidden" name="uplink_mbe_settings[conflict_mode]" value="<?php echo esc_attr( $settings['conflict_mode'] ); ?>">
 							<input type="hidden" name="uplink_mbe_settings[sync_deletions]" value="<?php echo esc_attr( $settings['sync_deletions'] ); ?>">
-							<p class="description"><?php esc_html_e( 'Use Media > Etch Collections to organize attachments without Wicked Folders or HappyFiles.', 'media-bridge-for-etch' ); ?></p>
+							<p class="description"><?php
+								/* translators: %s is the administrator-defined media manager label. */
+								printf( esc_html__( 'Use Media > %s to organize attachments without Wicked Folders or HappyFiles.', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
+							?></p>
 						<?php else : ?>
+						<input type="hidden" name="uplink_mbe_settings[default_media_screen]" value="<?php echo empty( $settings['default_media_screen'] ) ? '0' : '1'; ?>">
 						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[enabled]" value="1" <?php checked( $settings['enabled'] ); ?>><span><?php esc_html_e( 'Enable automatic synchronization', 'media-bridge-for-etch' ); ?></span></label>
 
 						<label for="uplink-mbe-conflict"><?php esc_html_e( 'Conflict resolution', 'media-bridge-for-etch' ); ?></label>
@@ -181,8 +206,14 @@ final class Admin {
 
 			<?php if ( $native ) : ?>
 			<section class="uplink-mbe-card uplink-mbe-tools">
-				<div><h2><?php esc_html_e( 'Organize the media library', 'media-bridge-for-etch' ); ?></h2><p><?php esc_html_e( 'Create two-level Etch Collections, upload media, and assign attachments from one dedicated screen.', 'media-bridge-for-etch' ); ?></p></div>
-				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'upload.php?page=etch-collections' ) ); ?>"><?php esc_html_e( 'Open Etch Collections', 'media-bridge-for-etch' ); ?></a>
+				<div><h2><?php esc_html_e( 'Organize the media library', 'media-bridge-for-etch' ); ?></h2><p><?php
+					/* translators: %s is the administrator-defined media manager label. */
+					printf( esc_html__( 'Create two-level collections in %s, upload media, and assign attachments from one dedicated screen.', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
+				?></p></div>
+				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'upload.php?page=etch-collections' ) ); ?>"><?php
+					/* translators: %s is the administrator-defined media manager label. */
+					printf( esc_html__( 'Open %s', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
+				?></a>
 			</section>
 			<?php else : ?>
 			<section class="uplink-mbe-card uplink-mbe-tools">
