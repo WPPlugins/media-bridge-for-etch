@@ -284,6 +284,13 @@
 					priority: 60,
 				},
 			} );
+
+			if ( config.defaultMediaScreen ) {
+				routerView.unset( 'browse' );
+				if ( 'browse' === this.content.mode() ) {
+					this.content.mode( 'uplink-mbe-collections' );
+				}
+			}
 		};
 
 		selectPrototype.uplinkMbeCollectionsPatched = true;

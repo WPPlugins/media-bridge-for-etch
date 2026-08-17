@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -79,8 +79,24 @@ The WordPress Command Palette follows the same rules. Users with upload_files ca
 2. The in-place attachment details modal with previous and next navigation, alt-text editing, file metadata, and collection membership.
 3. The Etch Collections tab inside the WordPress media selector for browsing organized media without leaving the editor.
 4. The Media Bridge settings for choosing an organization mode, appearance, custom manager label, pagination, and optional default Media screen.
+5. Manage multiple collections at once with comma-delimited creation and taxonomy-only deletion.
+6. Browse media in a compact list view with media type and upload-date filters.
+7. Customize accessible light- and dark-mode interface colors with live contrast validation.
 
 == Changelog ==
+
+= 1.3.0 =
+
+* Adds an explicit second confirmation before deleting media detected in site content.
+* Prompts administrators to delete child collections or promote them when deleting a parent collection.
+* Fixes collection renaming so updated names are saved and synchronized.
+* Adds grid and list views plus media type and date filters.
+* Adds a one-click control for clearing active media type and date filters.
+* Makes the collections tab the default media-selector view and hides its legacy Media Library tab when the optional default Media screen setting is enabled.
+* Adds bulk collection creation from comma-delimited or line-delimited names and bulk taxonomy-only deletion.
+* Adds accessible light- and dark-mode color customization.
+* Displays the plugin version in settings and the media-manager information popover.
+* Adds a first-phase used/not-found status to attachment details.
 
 = 1.2.0 =
 

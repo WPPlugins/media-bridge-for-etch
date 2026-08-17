@@ -95,6 +95,50 @@
 	min-width: min(100%, 360px);
 }
 
+.uplink-mbe-color-settings {
+	max-width: 520px;
+	padding: 12px 14px;
+	margin-top: 16px;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+}
+
+.uplink-mbe-color-settings h3 {
+	margin: 0;
+	font-weight: 600;
+}
+
+.uplink-mbe-color-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 64px minmax(150px, auto);
+	align-items: center;
+	gap: 10px 16px;
+	margin: 14px 0 10px;
+}
+
+.uplink-mbe-color-grid label {
+	margin: 0 !important;
+}
+
+.uplink-mbe-color-grid input[type="color"] {
+	width: 56px;
+	height: 36px;
+	padding: 2px;
+}
+
+.uplink-mbe-contrast-result {
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.uplink-mbe-contrast-result.is-pass {
+	color: #116329;
+}
+
+.uplink-mbe-contrast-result.is-fail {
+	color: #b32d2e;
+}
+
 .uplink-mbe-toggle {
 	display: flex;
 	align-items: center;
@@ -149,5 +193,14 @@
 	.uplink-mbe-log {
 		display: block;
 		overflow-x: auto;
+	}
+
+	.uplink-mbe-color-grid {
+		grid-template-columns: minmax(0, 1fr) 64px;
+	}
+
+	.uplink-mbe-contrast-result {
+		grid-column: 1 / -1;
+		margin-top: -6px;
 	}
 }

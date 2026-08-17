@@ -54,6 +54,11 @@ final class Admin {
 		if ( '' === trim( $manager_label ) ) {
 			$manager_label = 'Etch Collections';
 		}
+		$defaults        = Plugin::defaults();
+		$dark_background = $this->accessible_color( $input['dark_background'] ?? '', '#f0f0f1', $defaults['dark_background'] );
+		$dark_surface    = $this->accessible_color( $input['dark_surface'] ?? '', '#f0f0f1', $defaults['dark_surface'] );
+		$light_accent    = $this->accessible_color( $input['light_accent'] ?? '', '#ffffff', $defaults['light_accent'] );
+		$dark_accent     = $this->accessible_color( $input['dark_accent'] ?? '', $dark_surface, $defaults['dark_accent'] );
 		return array(
 			'enabled'          => empty( $input['enabled'] ) ? 0 : 1,
 			'provider'         => $provider,
@@ -61,6 +66,10 @@ final class Admin {
 			'sync_deletions'   => empty( $input['sync_deletions'] ) ? 0 : 1,
 			'native_pagination' => empty( $input['native_pagination'] ) ? 0 : 1,
 			'appearance'       => $appearance,
+			'light_accent'     => $light_accent,
+			'dark_accent'      => $dark_accent,
+			'dark_background'  => $dark_background,
+			'dark_surface'     => $dark_surface,
 			'manager_label'    => $manager_label,
 			'default_media_screen' => empty( $input['default_media_screen'] ) ? 0 : 1,
 			'deep_folder_mode' => 'nearest_parent',
@@ -72,6 +81,15 @@ final class Admin {
 			return;
 		}
 		wp_enqueue_style( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.css', array(), UPLINK_MBE_VERSION );
+		wp_enqueue_script( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.js', array(), UPLINK_MBE_VERSION, true );
+		wp_localize_script(
+			'uplink-mbe-admin',
+			'uplinkMbeAdmin',
+			array(
+				'passesContrast' => __( 'Passes contrast', 'media-bridge-for-etch' ),
+				'failsContrast'  => __( 'Needs more contrast', 'media-bridge-for-etch' ),
+			)
+		);
 	}
 
 	public function reconcile(): void {
@@ -127,6 +145,7 @@ final class Admin {
 					</div>
 					<span class="uplink-mbe-status <?php echo $connected ? 'is-connected' : 'is-disconnected'; ?>" role="status" aria-live="polite"><?php echo $connected ? esc_html__( 'Active', 'media-bridge-for-etch' ) : esc_html__( 'Inactive', 'media-bridge-for-etch' ); ?></span>
 					<dl class="uplink-mbe-stats">
+						<div><dt><?php esc_html_e( 'Version', 'media-bridge-for-etch' ); ?></dt><dd><?php echo esc_html( UPLINK_MBE_VERSION ); ?></dd></div>
 						<div><dt><?php esc_html_e( 'Etch', 'media-bridge-for-etch' ); ?></dt><dd><?php echo $etch_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
 						<?php if ( $native ) : ?>
 							<div><dt><?php esc_html_e( 'Mode', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Native Etch Collections', 'media-bridge-for-etch' ); ?></dd></div>
@@ -164,6 +183,24 @@ final class Admin {
 							/* translators: %s is the administrator-defined media manager label. */
 							printf( esc_html__( 'Controls the %s library and its WordPress media-selection tab.', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
 						?></p>
+						<section class="uplink-mbe-color-settings" aria-labelledby="uplink-mbe-color-settings-title">
+							<h3 id="uplink-mbe-color-settings-title"><?php esc_html_e( 'Customize interface colors', 'media-bridge-for-etch' ); ?></h3>
+							<div class="uplink-mbe-color-grid">
+								<label for="uplink-mbe-light-accent"><?php esc_html_e( 'Light-mode accent', 'media-bridge-for-etch' ); ?></label>
+								<input type="color" id="uplink-mbe-light-accent" name="uplink_mbe_settings[light_accent]" value="<?php echo esc_attr( $settings['light_accent'] ); ?>">
+								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-light-accent"></output>
+								<label for="uplink-mbe-dark-accent"><?php esc_html_e( 'Dark-mode accent', 'media-bridge-for-etch' ); ?></label>
+								<input type="color" id="uplink-mbe-dark-accent" name="uplink_mbe_settings[dark_accent]" value="<?php echo esc_attr( $settings['dark_accent'] ); ?>">
+								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-accent"></output>
+								<label for="uplink-mbe-dark-background"><?php esc_html_e( 'Dark-mode background', 'media-bridge-for-etch' ); ?></label>
+								<input type="color" id="uplink-mbe-dark-background" name="uplink_mbe_settings[dark_background]" value="<?php echo esc_attr( $settings['dark_background'] ); ?>">
+								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-background"></output>
+								<label for="uplink-mbe-dark-surface"><?php esc_html_e( 'Dark-mode cards and panels', 'media-bridge-for-etch' ); ?></label>
+								<input type="color" id="uplink-mbe-dark-surface" name="uplink_mbe_settings[dark_surface]" value="<?php echo esc_attr( $settings['dark_surface'] ); ?>">
+								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-surface"></output>
+							</div>
+							<p class="description"><?php esc_html_e( 'Colors that do not meet the interface contrast requirement are restored to the accessible default when saved.', 'media-bridge-for-etch' ); ?></p>
+						</section>
 						<label for="uplink-mbe-manager-label"><?php esc_html_e( 'Media manager label', 'media-bridge-for-etch' ); ?></label>
 						<input type="text" class="regular-text" id="uplink-mbe-manager-label" name="uplink_mbe_settings[manager_label]" value="<?php echo esc_attr( $settings['manager_label'] ); ?>" maxlength="80">
 						<p class="description"><?php esc_html_e( 'Changes the client-facing Media menu, page title, information popup, and media-selection tab. The default is Etch Collections.', 'media-bridge-for-etch' ); ?></p>
@@ -173,7 +210,7 @@ final class Admin {
 								/* translators: %s is the administrator-defined media manager label. */
 								printf( esc_html__( 'Make %s the default Media screen', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
 							?></span></label>
-							<p class="description"><?php esc_html_e( 'Changes the Media menu destination and hides its Library submenu link. The legacy WordPress media library remains available through direct links and is not disabled.', 'media-bridge-for-etch' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Changes the Media menu destination, hides its Library submenu link, and opens the media selector on the collections tab without showing its legacy Media Library tab. WordPress native media functionality remains available through direct links and is not disabled.', 'media-bridge-for-etch' ); ?></p>
 							<input type="hidden" name="uplink_mbe_settings[enabled]" value="1">
 							<input type="hidden" name="uplink_mbe_settings[conflict_mode]" value="<?php echo esc_attr( $settings['conflict_mode'] ); ?>">
 							<input type="hidden" name="uplink_mbe_settings[sync_deletions]" value="<?php echo esc_attr( $settings['sync_deletions'] ); ?>">
@@ -275,5 +312,35 @@ final class Admin {
 
 	private function page_url(): string {
 		return admin_url( 'upload.php?page=media-bridge-for-etch' );
+	}
+
+	private function accessible_color( mixed $value, string $against, string $fallback ): string {
+		$color      = sanitize_hex_color( (string) $value );
+		$background = sanitize_hex_color( $against );
+		if ( ! $color || ! $background || $this->contrast_ratio( $color, $background ) < 4.5 ) {
+			return $fallback;
+		}
+		return $color;
+	}
+
+	private function contrast_ratio( string $first, string $second ): float {
+		$first_luminance  = $this->relative_luminance( $first );
+		$second_luminance = $this->relative_luminance( $second );
+		$light            = max( $first_luminance, $second_luminance );
+		$dark             = min( $first_luminance, $second_luminance );
+		return ( $light + 0.05 ) / ( $dark + 0.05 );
+	}
+
+	private function relative_luminance( string $color ): float {
+		$channels = array(
+			hexdec( substr( $color, 1, 2 ) ) / 255,
+			hexdec( substr( $color, 3, 2 ) ) / 255,
+			hexdec( substr( $color, 5, 2 ) ) / 255,
+		);
+		$channels = array_map(
+			static fn( float $channel ): float => $channel <= 0.04045 ? $channel / 12.92 : ( ( $channel + 0.055 ) / 1.055 ) ** 2.4,
+			$channels
+		);
+		return ( 0.2126 * $channels[0] ) + ( 0.7152 * $channels[1] ) + ( 0.0722 * $channels[2] );
 	}
 }

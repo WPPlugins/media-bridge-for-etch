@@ -79,7 +79,7 @@ abstract class Taxonomy_Provider implements Provider_Interface {
 	private function sanitize_term_args( array $args, bool $include_name = true ): array {
 		$clean = array();
 
-		if ( $include_name ) {
+		if ( $include_name || array_key_exists( 'name', $args ) ) {
 			$clean['name'] = sanitize_text_field( (string) ( $args['name'] ?? '' ) );
 		}
 		if ( array_key_exists( 'slug', $args ) ) {

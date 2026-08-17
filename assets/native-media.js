@@ -19,6 +19,11 @@
 		notice: document.getElementById( 'uplink-mbe-native-notice' ),
 		searchForm: document.getElementById( 'uplink-mbe-media-search' ),
 		searchInput: document.getElementById( 'uplink-mbe-search-input' ),
+		typeFilter: document.getElementById( 'uplink-mbe-type-filter' ),
+		dateFilter: document.getElementById( 'uplink-mbe-date-filter' ),
+		clearFilters: document.getElementById( 'uplink-mbe-clear-filters' ),
+		listView: document.getElementById( 'uplink-mbe-list-view' ),
+		gridView: document.getElementById( 'uplink-mbe-grid-view' ),
 		selectionTools: document.getElementById( 'uplink-mbe-selection-tools' ),
 		selectionCount: document.getElementById( 'uplink-mbe-selection-count' ),
 		bulkCollection: document.getElementById( 'uplink-mbe-bulk-collection' ),
@@ -29,6 +34,7 @@
 		bulkDelete: document.getElementById( 'uplink-mbe-bulk-delete' ),
 		upload: document.getElementById( 'uplink-mbe-upload-media' ),
 		newCollection: document.getElementById( 'uplink-mbe-new-collection' ),
+		manageCollections: document.getElementById( 'uplink-mbe-manage-collections' ),
 		modal: document.getElementById( 'uplink-mbe-collection-modal' ),
 		modalTitle: document.getElementById( 'uplink-mbe-modal-title' ),
 		collectionForm: document.getElementById( 'uplink-mbe-collection-form' ),
@@ -50,9 +56,21 @@
 		attachmentAlt: document.getElementById( 'uplink-mbe-attachment-alt' ),
 		attachmentDimensions: document.getElementById( 'uplink-mbe-attachment-dimensions' ),
 		attachmentCollections: document.getElementById( 'uplink-mbe-attachment-collections' ),
+		attachmentUsage: document.getElementById( 'uplink-mbe-attachment-usage' ),
 		attachmentSaveAlt: document.getElementById( 'uplink-mbe-attachment-save-alt' ),
 		attachmentEdit: document.getElementById( 'uplink-mbe-attachment-edit' ),
 		attachmentDelete: document.getElementById( 'uplink-mbe-attachment-delete' ),
+		collectionManagerModal: document.getElementById( 'uplink-mbe-collection-manager-modal' ),
+		collectionManagerNotice: document.getElementById( 'uplink-mbe-manager-notice' ),
+		bulkCollectionParent: document.getElementById( 'uplink-mbe-bulk-collection-parent' ),
+		bulkCollectionNames: document.getElementById( 'uplink-mbe-bulk-collection-names' ),
+		bulkCreateCollections: document.getElementById( 'uplink-mbe-bulk-create-collections' ),
+		collectionManagerList: document.getElementById( 'uplink-mbe-collection-manager-list' ),
+		selectAllCollections: document.getElementById( 'uplink-mbe-select-all-collections' ),
+		bulkDeleteCollections: document.getElementById( 'uplink-mbe-bulk-delete-collections' ),
+		childDeleteModal: document.getElementById( 'uplink-mbe-child-delete-modal' ),
+		childDeleteDescription: document.getElementById( 'uplink-mbe-child-delete-description' ),
+		promoteChildren: document.getElementById( 'uplink-mbe-promote-children' ),
 	};
 	let attachmentTrigger = null;
 	let currentAttachment = null;
@@ -61,13 +79,20 @@
 	let infiniteObserver = null;
 	let loadGeneration = 0;
 	let selectionAnchor = -1;
+	let usageGeneration = 0;
+	let childDeleteResolve = null;
+	let childDeleteTrigger = null;
 
 	const state = {
 		filter: 'all',
 		collection: 0,
 		page: 1,
 		search: '',
+		type: '',
+		date: '',
+		view: 'grid',
 		collections: [],
+		months: [],
 		media: [],
 		counts: { all: 0, uncategorized: 0 },
 		pagination: { page: 1, pages: 1, total: 0 },
@@ -130,7 +155,9 @@
 		} );
 		const payload = await response.json();
 		if ( ! response.ok || ! payload.success ) {
-			throw new Error( payload.data?.message || config.strings.error );
+			const error = new Error( payload.data?.message || config.strings.error );
+			error.data = payload.data || {};
+			throw error;
 		}
 		return payload.data || {};
 	}
@@ -181,6 +208,8 @@
 				collection: state.collection,
 				page: state.page,
 				search: state.search,
+				type: state.type,
+				date: state.date,
 			} );
 			if ( generation !== loadGeneration ) {
 				return;
@@ -207,16 +236,43 @@
 			state.media = data.media || [];
 		}
 		state.counts = data.counts || state.counts;
+		state.months = data.months || state.months;
 		state.pagination = data.pagination || state.pagination;
 		state.page = state.pagination.page || state.page;
 	}
 
 	function render() {
 		renderTree();
+		renderLibraryControls();
 		renderBulkCollections();
 		renderGrid();
 		renderPagination();
 		updateSelectionTools();
+	}
+
+	function renderLibraryControls() {
+		elements.grid.classList.toggle( 'is-list-view', 'list' === state.view );
+		elements.listView.setAttribute( 'aria-pressed', 'list' === state.view ? 'true' : 'false' );
+		elements.gridView.setAttribute( 'aria-pressed', 'grid' === state.view ? 'true' : 'false' );
+		elements.listView.classList.toggle( 'is-active', 'list' === state.view );
+		elements.gridView.classList.toggle( 'is-active', 'grid' === state.view );
+		elements.gridSize.disabled = 'list' === state.view;
+		elements.gridSize.closest( '.uplink-mbe-grid-size-control' )?.classList.toggle( 'is-disabled', 'list' === state.view );
+		elements.typeFilter.value = state.type;
+
+		const selectedDate = state.date;
+		elements.dateFilter.replaceChildren();
+		const allDates = createElement( 'option', '', elements.dateFilter.dataset.allDates || 'All dates' );
+		allDates.value = '';
+		elements.dateFilter.append( allDates );
+		state.months.forEach( ( month ) => {
+			const option = createElement( 'option', '', month.label );
+			option.value = month.value;
+			elements.dateFilter.append( option );
+		} );
+		elements.dateFilter.value = selectedDate;
+		elements.clearFilters.disabled = ! state.type && ! state.date;
+		elements.clearFilters.classList.toggle( 'is-active', Boolean( state.type || state.date ) );
 	}
 
 	function makeFilterButton( label, count, filter, collection = 0, icon = 'portfolio' ) {
@@ -239,6 +295,9 @@
 	function addDropTarget( element, collection, mode = 'add' ) {
 		element.addEventListener( 'dragover', ( event ) => {
 			event.preventDefault();
+			if ( event.dataTransfer ) {
+				event.dataTransfer.dropEffect = 'move';
+			}
 			element.classList.add( 'is-drop-target' );
 		} );
 		element.addEventListener( 'dragleave', () => element.classList.remove( 'is-drop-target' ) );
@@ -309,7 +368,7 @@
 			remove.type = 'button';
 			remove.title = config.strings.deleteCollection;
 			remove.setAttribute( 'aria-label', `${ config.strings.deleteCollection }: ${ collection.name }` );
-			remove.addEventListener( 'click', () => deleteCollection( collection ) );
+			remove.addEventListener( 'click', () => deleteCollection( collection, remove ) );
 			actions.append( edit, remove );
 			row.append( actions );
 		}
@@ -413,23 +472,30 @@
 
 			const preview = createElement( 'button', 'uplink-mbe-media-preview' );
 			preview.type = 'button';
+			preview.draggable = true;
 			preview.classList.toggle( 'is-image', media.isImage );
 			preview.setAttribute( 'aria-label', `${ config.strings.attachmentDetails }: ${ media.title }` );
 			const image = document.createElement( 'img' );
 			image.src = media.thumbnail;
 			image.alt = media.alt || '';
+			image.draggable = false;
 			image.loading = 'lazy';
 			preview.append( image );
 			preview.addEventListener( 'click', ( event ) => activateMedia( event, media, mediaIndex, preview ) );
 			card.append( preview );
 
 			const details = createElement( 'div', 'uplink-mbe-media-details' );
+			details.draggable = true;
 			const title = createElement( 'button', 'uplink-mbe-media-title', media.title );
 			title.type = 'button';
+			title.draggable = true;
 			title.id = `uplink-mbe-media-title-${ media.id }`;
 			card.setAttribute( 'aria-labelledby', title.id );
 			title.addEventListener( 'click', ( event ) => activateMedia( event, media, mediaIndex, title ) );
 			details.append( title, createElement( 'span', 'uplink-mbe-media-filename', media.filename ) );
+			const listMeta = createElement( 'span', 'uplink-mbe-media-list-meta' );
+			listMeta.textContent = [ media.fileType, media.dimensions, media.date ].filter( ( value ) => value && '—' !== value ).join( ' · ' );
+			details.append( listMeta );
 
 			const badges = createElement( 'div', 'uplink-mbe-media-badges' );
 			media.collections.forEach( ( id ) => {
@@ -476,7 +542,9 @@
 				}
 				event.dataTransfer.effectAllowed = 'move';
 				event.dataTransfer.setData( 'text/plain', Array.from( state.selected ).join( ',' ) );
+				card.classList.add( 'is-dragging' );
 			} );
+			card.addEventListener( 'dragend', () => card.classList.remove( 'is-dragging' ) );
 
 			elements.grid.append( card );
 		} );
@@ -573,6 +641,8 @@
 				collection: state.collection,
 				page: state.pagination.page + 1,
 				search: state.search,
+				type: state.type,
+				date: state.date,
 			} );
 			if ( generation !== loadGeneration ) {
 				return;
@@ -635,6 +705,153 @@
 		document.body.classList.remove( 'uplink-mbe-modal-open' );
 	}
 
+	function chooseChildDeleteAction( description, trigger = null ) {
+		if ( ! elements.childDeleteModal ) {
+			return Promise.resolve( null );
+		}
+		elements.childDeleteDescription.textContent = description;
+		childDeleteTrigger = trigger;
+		elements.childDeleteModal.hidden = false;
+		document.body.classList.add( 'uplink-mbe-modal-open' );
+		window.setTimeout( () => elements.promoteChildren.focus(), 0 );
+		return new Promise( ( resolve ) => {
+			childDeleteResolve = resolve;
+		} );
+	}
+
+	function closeChildDeleteModal( action = null ) {
+		if ( ! elements.childDeleteModal || elements.childDeleteModal.hidden ) {
+			return;
+		}
+		elements.childDeleteModal.hidden = true;
+		if ( elements.modal.hidden && elements.attachmentModal.hidden && elements.collectionManagerModal?.hidden ) {
+			document.body.classList.remove( 'uplink-mbe-modal-open' );
+		}
+		const resolve = childDeleteResolve;
+		childDeleteResolve = null;
+		if ( childDeleteTrigger ) {
+			childDeleteTrigger.focus();
+		}
+		childDeleteTrigger = null;
+		if ( resolve ) {
+			resolve( 'promote' === action || 'delete' === action ? action : null );
+		}
+	}
+
+	function showManagerNotice( message, type = 'success' ) {
+		elements.collectionManagerNotice.className = `uplink-mbe-manager-notice is-${ type }`;
+		elements.collectionManagerNotice.textContent = message;
+		elements.collectionManagerNotice.hidden = false;
+	}
+
+	function renderCollectionManager() {
+		elements.bulkCollectionParent.replaceChildren();
+		const top = createElement( 'option', '', config.strings.noParent );
+		top.value = '0';
+		elements.bulkCollectionParent.append( top );
+		state.collections.filter( ( collection ) => ! collection.parent ).forEach( ( collection ) => {
+			const option = createElement( 'option', '', collection.name );
+			option.value = String( collection.id );
+			elements.bulkCollectionParent.append( option );
+		} );
+
+		elements.collectionManagerList.replaceChildren();
+		state.collections.forEach( ( collection ) => {
+			const label = createElement( 'label', 'uplink-mbe-collection-manager-item' );
+			const checkbox = document.createElement( 'input' );
+			checkbox.type = 'checkbox';
+			checkbox.value = String( collection.id );
+			checkbox.addEventListener( 'change', updateCollectionManagerSelection );
+			label.append( checkbox, createElement( 'span', '', `${ collection.parent ? '— ' : '' }${ collection.name }` ), createElement( 'span', 'uplink-mbe-collection-count', String( collection.count ) ) );
+			elements.collectionManagerList.append( label );
+		} );
+		elements.selectAllCollections.checked = false;
+		updateCollectionManagerSelection();
+	}
+
+	function selectedCollectionIds() {
+		return Array.from( elements.collectionManagerList.querySelectorAll( 'input:checked' ) ).map( ( input ) => Number( input.value ) ).filter( Boolean );
+	}
+
+	function updateCollectionManagerSelection() {
+		const checkboxes = Array.from( elements.collectionManagerList.querySelectorAll( 'input[type="checkbox"]' ) );
+		const selected = checkboxes.filter( ( checkbox ) => checkbox.checked ).length;
+		elements.bulkDeleteCollections.disabled = 0 === selected;
+		elements.selectAllCollections.checked = Boolean( checkboxes.length ) && selected === checkboxes.length;
+		elements.selectAllCollections.indeterminate = selected > 0 && selected < checkboxes.length;
+	}
+
+	function openCollectionManager() {
+		elements.collectionManagerNotice.hidden = true;
+		renderCollectionManager();
+		elements.collectionManagerModal.hidden = false;
+		document.body.classList.add( 'uplink-mbe-modal-open' );
+		window.setTimeout( () => elements.bulkCollectionNames.focus(), 0 );
+	}
+
+	function closeCollectionManager() {
+		elements.collectionManagerModal.hidden = true;
+		document.body.classList.remove( 'uplink-mbe-modal-open' );
+		if ( elements.manageCollections ) {
+			elements.manageCollections.focus();
+		}
+	}
+
+	async function createCollections() {
+		if ( ! elements.bulkCollectionNames.value.trim() ) {
+			showManagerNotice( config.strings.error, 'error' );
+			return;
+		}
+		try {
+			const data = await request( 'uplink_mbe_bulk_collections', {
+				mode: 'create',
+				parent: elements.bulkCollectionParent.value,
+				names: elements.bulkCollectionNames.value,
+			} );
+			elements.bulkCollectionNames.value = '';
+			await loadState();
+			renderCollectionManager();
+			showManagerNotice( `${ config.strings.createdCollections } ${ data.created || 0 }` );
+		} catch ( error ) {
+			showManagerNotice( error.message, 'error' );
+		}
+	}
+
+	async function deleteCollections() {
+		const ids = selectedCollectionIds();
+		if ( ! ids.length || ! window.confirm( config.strings.confirmBulkCollections ) ) {
+			return;
+		}
+		const unselectedChildren = state.collections.filter( ( collection ) => ids.includes( collection.parent ) && ! ids.includes( collection.id ) );
+		let childAction = '';
+		if ( unselectedChildren.length ) {
+			const description = config.strings.childDeletePromptBulk.replace( '%d', String( unselectedChildren.length ) );
+			childAction = await chooseChildDeleteAction( description, elements.bulkDeleteCollections );
+			if ( ! childAction ) {
+				return;
+			}
+		}
+		try {
+			const data = await request( 'uplink_mbe_bulk_collections', {
+				mode: 'delete',
+				term_ids: JSON.stringify( ids ),
+				child_action: childAction,
+			} );
+			const deletedIds = 'delete' === childAction
+				? ids.concat( unselectedChildren.map( ( child ) => child.id ) )
+				: ids;
+			if ( deletedIds.includes( state.collection ) ) {
+				state.filter = 'all';
+				state.collection = 0;
+			}
+			await loadState();
+			renderCollectionManager();
+			showManagerNotice( `${ config.strings.deletedCollections } ${ data.deleted || 0 }` );
+		} catch ( error ) {
+			showManagerNotice( error.message, 'error' );
+		}
+	}
+
 	function openAttachmentModal( media, trigger ) {
 		attachmentTrigger = trigger;
 		showAttachment( media );
@@ -645,6 +862,8 @@
 
 	function showAttachment( media ) {
 		currentAttachment = media;
+		const requestedAttachment = media.id;
+		const generation = ++usageGeneration;
 		clearAttachmentNotice();
 		elements.attachmentPreview.replaceChildren();
 		const image = document.createElement( 'img' );
@@ -659,6 +878,8 @@
 		elements.attachmentAlt.value = media.alt || '';
 		elements.attachmentDimensions.textContent = media.dimensions || '—';
 		elements.attachmentCollections.replaceChildren();
+		elements.attachmentUsage.className = 'uplink-mbe-usage-status is-checking';
+		elements.attachmentUsage.textContent = config.strings.checkingUsage;
 
 		const names = media.collections.map( ( id ) => state.collections.find( ( item ) => item.id === id )?.name ).filter( Boolean );
 		if ( names.length ) {
@@ -671,6 +892,18 @@
 		elements.attachmentEdit.hidden = ! ( media.editUrl || media.url );
 		elements.attachmentDelete.hidden = ! media.canDelete;
 		updateAttachmentNavigation();
+		request( 'uplink_mbe_attachment_usage', { attachment_id: requestedAttachment } ).then( ( data ) => {
+			if ( generation !== usageGeneration || currentAttachment?.id !== requestedAttachment ) {
+				return;
+			}
+			elements.attachmentUsage.className = `uplink-mbe-usage-status ${ data.used ? 'is-used' : 'is-unused' }`;
+			elements.attachmentUsage.textContent = data.used ? config.strings.used : config.strings.notUsed;
+		} ).catch( () => {
+			if ( generation === usageGeneration && currentAttachment?.id === requestedAttachment ) {
+				elements.attachmentUsage.className = 'uplink-mbe-usage-status is-unknown';
+				elements.attachmentUsage.textContent = config.strings.usageUnknown;
+			}
+		} );
 	}
 
 	async function deleteMedia( ids, fromModal = false ) {
@@ -685,7 +918,32 @@
 		}
 
 		try {
-			const data = await request( 'uplink_mbe_delete_media', { media_ids: JSON.stringify( ids ) } );
+			let data;
+			try {
+				data = await request( 'uplink_mbe_delete_media', {
+					media_ids: JSON.stringify( ids ),
+					acknowledge_used: '0',
+				} );
+			} catch ( error ) {
+				if ( ! error.data?.requiresAcknowledgement ) {
+					throw error;
+				}
+
+				const usedCount = Number( error.data.usedCount || 1 );
+				const warning = 1 === ids.length
+					? config.strings.confirmDeleteUsed
+					: config.strings.confirmDeleteUsedBulk
+						.replace( '%1$d', String( usedCount ) )
+						.replace( '%2$d', String( ids.length ) );
+				if ( ! window.confirm( warning ) ) {
+					return;
+				}
+
+				data = await request( 'uplink_mbe_delete_media', {
+					media_ids: JSON.stringify( ids ),
+					acknowledge_used: '1',
+				} );
+			}
 			if ( fromModal ) {
 				closeAttachmentModal();
 			}
@@ -749,6 +1007,8 @@
 				collection: state.collection,
 				page: targetPage,
 				search: state.search,
+				type: state.type,
+				date: state.date,
 			} );
 			const previousLength = state.media.length;
 			applyStateData( data, ! config.pagination );
@@ -775,6 +1035,7 @@
 	}
 
 	function closeAttachmentModal() {
+		++usageGeneration;
 		clearAttachmentNotice();
 		elements.attachmentModal.hidden = true;
 		document.body.classList.remove( 'uplink-mbe-modal-open' );
@@ -834,18 +1095,30 @@
 		}
 	}
 
-	async function deleteCollection( collection ) {
+	async function deleteCollection( collection, trigger = null ) {
 		const message = config.deletionSync ? config.strings.confirmDeleteSynced : config.strings.confirmDelete;
 		if ( ! window.confirm( message ) ) {
 			return;
 		}
+		const children = state.collections.filter( ( child ) => child.parent === collection.id );
+		let childAction = '';
+		if ( children.length ) {
+			const description = config.strings.childDeletePrompt
+				.replace( '%1$s', collection.name )
+				.replace( '%2$d', String( children.length ) );
+			childAction = await chooseChildDeleteAction( description, trigger );
+			if ( ! childAction ) {
+				return;
+			}
+		}
 		try {
-			await request( 'uplink_mbe_delete_collection', { term_id: collection.id } );
-			if ( state.collection === collection.id ) {
+			await request( 'uplink_mbe_delete_collection', { term_id: collection.id, child_action: childAction } );
+			const deletingCurrentChild = 'delete' === childAction && children.some( ( child ) => child.id === state.collection );
+			if ( state.collection === collection.id || deletingCurrentChild ) {
 				state.filter = 'all';
 				state.collection = 0;
 			}
-			showNotice( config.strings.deleteCollection );
+			showNotice( config.strings.collectionDeleted );
 			await loadState();
 		} catch ( error ) {
 			showNotice( error.message, 'error' );
@@ -858,6 +1131,33 @@
 		state.page = 1;
 		loadState();
 	} );
+	elements.typeFilter.addEventListener( 'change', () => {
+		state.type = elements.typeFilter.value;
+		state.page = 1;
+		loadState();
+	} );
+	elements.dateFilter.addEventListener( 'change', () => {
+		state.date = elements.dateFilter.value;
+		state.page = 1;
+		loadState();
+	} );
+	elements.clearFilters.addEventListener( 'click', () => {
+		state.type = '';
+		state.date = '';
+		state.page = 1;
+		loadState();
+	} );
+	function setView( view ) {
+		state.view = 'list' === view ? 'list' : 'grid';
+		try {
+			window.localStorage.setItem( 'uplinkMbeView', state.view );
+		} catch ( error ) {
+			// Storage can be unavailable in privacy-restricted browser sessions.
+		}
+		renderLibraryControls();
+	}
+	elements.listView.addEventListener( 'click', () => setView( 'list' ) );
+	elements.gridView.addEventListener( 'click', () => setView( 'grid' ) );
 
 	elements.bulkAdd.addEventListener( 'click', () => {
 		if ( elements.bulkCollection.value ) {
@@ -881,6 +1181,17 @@
 	if ( elements.newCollection ) {
 		elements.newCollection.addEventListener( 'click', () => openCollectionModal() );
 	}
+	if ( elements.manageCollections ) {
+		elements.manageCollections.addEventListener( 'click', openCollectionManager );
+	}
+	elements.bulkCreateCollections?.addEventListener( 'click', createCollections );
+	elements.bulkDeleteCollections?.addEventListener( 'click', deleteCollections );
+	elements.selectAllCollections?.addEventListener( 'change', () => {
+		elements.collectionManagerList.querySelectorAll( 'input[type="checkbox"]' ).forEach( ( checkbox ) => {
+			checkbox.checked = elements.selectAllCollections.checked;
+		} );
+		updateCollectionManagerSelection();
+	} );
 	elements.collectionForm.addEventListener( 'submit', saveCollection );
 	elements.attachmentSaveAlt.addEventListener( 'click', saveAttachmentAlt );
 	elements.gridSize.addEventListener( 'input', () => applyGridSize( elements.gridSize.value ) );
@@ -896,6 +1207,8 @@
 	elements.attachmentNext.addEventListener( 'click', () => navigateAttachment( 1 ) );
 	elements.modal.querySelectorAll( '[data-modal-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeCollectionModal ) );
 	elements.attachmentModal.querySelectorAll( '[data-attachment-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeAttachmentModal ) );
+	elements.collectionManagerModal?.querySelectorAll( '[data-collection-manager-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeCollectionManager ) );
+	elements.childDeleteModal?.querySelectorAll( '[data-child-delete-action]' ).forEach( ( button ) => button.addEventListener( 'click', () => closeChildDeleteModal( button.dataset.childDeleteAction ) ) );
 	document.addEventListener( 'keydown', ( event ) => {
 		if ( 'Escape' === event.key && ! elements.infoPopup.hidden ) {
 			closeInfoPopup( true );
@@ -908,10 +1221,14 @@
 			return;
 		}
 		if ( 'Escape' === event.key ) {
-			if ( ! elements.attachmentModal.hidden ) {
+			if ( elements.childDeleteModal && ! elements.childDeleteModal.hidden ) {
+				closeChildDeleteModal();
+			} else if ( ! elements.attachmentModal.hidden ) {
 				closeAttachmentModal();
 			} else if ( ! elements.modal.hidden ) {
 				closeCollectionModal();
+			} else if ( elements.collectionManagerModal && ! elements.collectionManagerModal.hidden ) {
+				closeCollectionManager();
 			}
 		}
 	} );
@@ -946,6 +1263,11 @@
 		savedGridSize = Number( window.localStorage.getItem( 'uplinkMbeGridSize' ) ) || 240;
 	} catch ( error ) {
 		// Use the 240px default when browser storage is unavailable.
+	}
+	try {
+		state.view = 'list' === window.localStorage.getItem( 'uplinkMbeView' ) ? 'list' : 'grid';
+	} catch ( error ) {
+		state.view = 'grid';
 	}
 	applyGridSize( savedGridSize, false );
 	loadState();

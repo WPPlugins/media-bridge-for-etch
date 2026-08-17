@@ -19,8 +19,10 @@ final class Native_Media_Library {
 		add_action( 'wp_ajax_uplink_mbe_native_state', array( $this, 'ajax_state' ) );
 		add_action( 'wp_ajax_uplink_mbe_save_collection', array( $this, 'ajax_save_collection' ) );
 		add_action( 'wp_ajax_uplink_mbe_delete_collection', array( $this, 'ajax_delete_collection' ) );
+		add_action( 'wp_ajax_uplink_mbe_bulk_collections', array( $this, 'ajax_bulk_collections' ) );
 		add_action( 'wp_ajax_uplink_mbe_assign_media', array( $this, 'ajax_assign_media' ) );
 		add_action( 'wp_ajax_uplink_mbe_update_attachment', array( $this, 'ajax_update_attachment' ) );
+		add_action( 'wp_ajax_uplink_mbe_attachment_usage', array( $this, 'ajax_attachment_usage' ) );
 		add_action( 'wp_ajax_uplink_mbe_delete_media', array( $this, 'ajax_delete_media' ) );
 	}
 
@@ -31,6 +33,7 @@ final class Native_Media_Library {
 		$manager_label = $this->manager_label();
 
 		wp_enqueue_style( 'uplink-mbe-media-modal', UPLINK_MBE_URL . 'assets/media-modal.css', array( 'media-views' ), UPLINK_MBE_VERSION );
+		wp_add_inline_style( 'uplink-mbe-media-modal', $this->custom_color_css( true ) );
 		wp_enqueue_script( 'uplink-mbe-media-modal', UPLINK_MBE_URL . 'assets/media-modal.js', array( 'media-views', 'wp-util' ), UPLINK_MBE_VERSION, true );
 		wp_localize_script(
 			'uplink-mbe-media-modal',
@@ -40,6 +43,7 @@ final class Native_Media_Library {
 				'nonce'      => wp_create_nonce( self::NONCE ),
 				'altIconUrl' => UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg',
 				'appearance' => Plugin::settings()['appearance'],
+				'defaultMediaScreen' => ! empty( Plugin::settings()['default_media_screen'] ),
 				'strings'    => array(
 					'allMedia'       => __( 'All media', 'media-bridge-for-etch' ),
 					'altTextPresent' => __( 'Alt text provided', 'media-bridge-for-etch' ),
@@ -90,6 +94,7 @@ final class Native_Media_Library {
 
 		wp_enqueue_media();
 		wp_enqueue_style( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.css', array(), UPLINK_MBE_VERSION );
+		wp_add_inline_style( 'uplink-mbe-native-media', $this->custom_color_css() );
 		wp_enqueue_script( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.js', array( 'media-editor' ), UPLINK_MBE_VERSION, true );
 
 		$taxonomy = get_taxonomy( $this->etch->taxonomy() );
@@ -118,20 +123,35 @@ final class Native_Media_Library {
 					'copied'               => __( 'File path copied.', 'media-bridge-for-etch' ),
 					'confirmDelete'        => __( 'Delete this collection? Media files will remain in the library.', 'media-bridge-for-etch' ),
 					'confirmDeleteSynced'  => __( 'Delete this collection? Media files will remain, but the mapped collection may also be deleted by the active bridge.', 'media-bridge-for-etch' ),
+					'confirmBulkCollections' => __( 'Delete the selected collections? Their media files will remain in the library.', 'media-bridge-for-etch' ),
+					/* translators: 1: parent collection name, 2: number of child collections. */
+					'childDeletePrompt'    => __( '“%1$s” contains %2$d child collections. Choose what should happen to those children. Media files will remain in the WordPress library.', 'media-bridge-for-etch' ),
+					/* translators: %d is the number of unselected child collections. */
+					'childDeletePromptBulk' => __( 'The selected parent collections contain %d child collections that are not selected. Choose what should happen to those children. Media files will remain in the WordPress library.', 'media-bridge-for-etch' ),
 					'confirmDeleteMedia'   => __( 'Permanently delete this media item and its files? This cannot be undone.', 'media-bridge-for-etch' ),
 					/* translators: %d is the number of selected media items. */
 					'confirmDeleteMediaBulk' => __( 'Permanently delete %d selected media items and their files? This cannot be undone.', 'media-bridge-for-etch' ),
+					'confirmDeleteUsed'    => __( 'This media item is referenced by site content. Permanently deleting it may break images in pages, posts, templates, or other content. Choose OK only if you understand the impact and still want to delete it.', 'media-bridge-for-etch' ),
+					/* translators: 1: number of selected media items that appear to be in use, 2: total number of selected media items. */
+					'confirmDeleteUsedBulk' => __( '%1$d of %2$d selected media items are referenced by site content. Permanently deleting the selection may break images in pages, posts, templates, or other content. Choose OK only if you understand the impact and still want to delete the selected items.', 'media-bridge-for-etch' ),
 					'createCollection'     => __( 'Create collection', 'media-bridge-for-etch' ),
+					'createdCollections'   => __( 'Collections added.', 'media-bridge-for-etch' ),
 					'deleteCollection'     => __( 'Delete collection', 'media-bridge-for-etch' ),
+					'collectionDeleted'    => __( 'Collection deleted. Media files were not removed.', 'media-bridge-for-etch' ),
 					'deleteMedia'          => __( 'Delete permanently', 'media-bridge-for-etch' ),
 					'deletedMedia'         => __( 'Media deleted permanently.', 'media-bridge-for-etch' ),
 					'deletedMediaPartial'  => __( 'Some selected media could not be deleted.', 'media-bridge-for-etch' ),
+					'deletedCollections'   => __( 'Collections deleted. Media files were not removed.', 'media-bridge-for-etch' ),
 					'editCollection'       => __( 'Edit collection', 'media-bridge-for-etch' ),
 					'editFullDetails'      => __( 'Edit full attachment details', 'media-bridge-for-etch' ),
 					'empty'                => __( 'No media found in this view.', 'media-bridge-for-etch' ),
 					'error'                => __( 'Something went wrong. Please try again.', 'media-bridge-for-etch' ),
 					'loading'              => __( 'Loading media…', 'media-bridge-for-etch' ),
 					'loadingMore'          => __( 'Loading more media…', 'media-bridge-for-etch' ),
+					'checkingUsage'        => __( 'Checking usage…', 'media-bridge-for-etch' ),
+					'used'                 => __( 'Used', 'media-bridge-for-etch' ),
+					'notUsed'              => __( 'Not found in published content', 'media-bridge-for-etch' ),
+					'usageUnknown'         => __( 'Usage could not be determined', 'media-bridge-for-etch' ),
 					'newCollection'        => __( 'New collection', 'media-bridge-for-etch' ),
 					'newSubcollection'     => __( 'New sub-collection', 'media-bridge-for-etch' ),
 					'nextAttachment'       => __( 'Next attachment', 'media-bridge-for-etch' ),
@@ -141,13 +161,15 @@ final class Native_Media_Library {
 					'fileType'             => __( 'File type', 'media-bridge-for-etch' ),
 					'finishUpload'         => __( 'Add uploaded media', 'media-bridge-for-etch' ),
 					'remove'               => __( 'Remove from collection', 'media-bridge-for-etch' ),
-					'saveCollection'       => __( 'Save collection', 'media-bridge-for-etch' ),
+					'saveCollection'       => __( 'Collection saved.', 'media-bridge-for-etch' ),
 					'saveAltText'          => __( 'Save changes', 'media-bridge-for-etch' ),
 					'selectMedia'          => __( 'Select', 'media-bridge-for-etch' ),
 					'selected'             => __( 'selected', 'media-bridge-for-etch' ),
 					'selectHelp'           => __( 'Select this item. Shift-click to select a range.', 'media-bridge-for-etch' ),
 					'uncategorized'        => __( 'Uncategorized', 'media-bridge-for-etch' ),
 					'upload'               => __( 'Upload media', 'media-bridge-for-etch' ),
+					'gridView'             => __( 'Grid view', 'media-bridge-for-etch' ),
+					'listView'             => __( 'List view', 'media-bridge-for-etch' ),
 				),
 			)
 		);
@@ -177,6 +199,10 @@ final class Native_Media_Library {
 					</div>
 					<div class="uplink-mbe-info-popup" id="uplink-mbe-info-popup" role="region" aria-labelledby="uplink-mbe-info-title" hidden>
 					<h2 id="uplink-mbe-info-title"><?php echo esc_html( $about_label ); ?></h2>
+						<p class="uplink-mbe-version"><?php
+							/* translators: %s is the installed plugin version. */
+							printf( esc_html__( 'Media Bridge for Etch version %s', 'media-bridge-for-etch' ), esc_html( UPLINK_MBE_VERSION ) );
+						?></p>
 						<p><?php echo esc_html( $info_description ); ?></p>
 						<p><?php esc_html_e( 'Open an image to review its details. Use the footer checkbox, Ctrl/Command-click to select individual images, or Shift-click to select a range for bulk actions.', 'media-bridge-for-etch' ); ?></p>
 						<div class="uplink-mbe-alt-legend"><img src="<?php echo esc_url( UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg' ); ?>" alt="" aria-hidden="true"><span><?php esc_html_e( 'Accessibility icon: alt text is present', 'media-bridge-for-etch' ); ?></span></div>
@@ -193,6 +219,7 @@ final class Native_Media_Library {
 					<?php endif; ?>
 					<?php if ( $can_manage ) : ?>
 						<button type="button" class="button" id="uplink-mbe-new-collection"><?php esc_html_e( 'New collection', 'media-bridge-for-etch' ); ?></button>
+						<button type="button" class="button" id="uplink-mbe-manage-collections"><?php esc_html_e( 'Manage collections', 'media-bridge-for-etch' ); ?></button>
 					<?php endif; ?>
 				</div>
 			</div>
@@ -209,6 +236,23 @@ final class Native_Media_Library {
 
 					<main class="uplink-mbe-native-content">
 						<div class="uplink-mbe-native-toolbar">
+							<div class="uplink-mbe-library-controls" aria-label="<?php esc_attr_e( 'Media display options', 'media-bridge-for-etch' ); ?>">
+								<div class="uplink-mbe-view-switch" role="group" aria-label="<?php esc_attr_e( 'View mode', 'media-bridge-for-etch' ); ?>">
+									<button type="button" class="button uplink-mbe-view-button" id="uplink-mbe-list-view" aria-label="<?php esc_attr_e( 'List view', 'media-bridge-for-etch' ); ?>" aria-pressed="false"><span class="dashicons dashicons-list-view" aria-hidden="true"></span></button>
+									<button type="button" class="button uplink-mbe-view-button" id="uplink-mbe-grid-view" aria-label="<?php esc_attr_e( 'Grid view', 'media-bridge-for-etch' ); ?>" aria-pressed="true"><span class="dashicons dashicons-grid-view" aria-hidden="true"></span></button>
+								</div>
+								<label class="screen-reader-text" for="uplink-mbe-type-filter"><?php esc_html_e( 'Filter by type', 'media-bridge-for-etch' ); ?></label>
+								<select id="uplink-mbe-type-filter">
+									<option value=""><?php esc_html_e( 'All media items', 'media-bridge-for-etch' ); ?></option>
+									<option value="image"><?php esc_html_e( 'Images', 'media-bridge-for-etch' ); ?></option>
+									<option value="audio"><?php esc_html_e( 'Audio', 'media-bridge-for-etch' ); ?></option>
+									<option value="video"><?php esc_html_e( 'Video', 'media-bridge-for-etch' ); ?></option>
+									<option value="application"><?php esc_html_e( 'Documents', 'media-bridge-for-etch' ); ?></option>
+								</select>
+								<label class="screen-reader-text" for="uplink-mbe-date-filter"><?php esc_html_e( 'Filter by date', 'media-bridge-for-etch' ); ?></label>
+								<select id="uplink-mbe-date-filter" data-all-dates="<?php esc_attr_e( 'All dates', 'media-bridge-for-etch' ); ?>"><option value=""><?php esc_html_e( 'All dates', 'media-bridge-for-etch' ); ?></option></select>
+								<button type="button" class="button" id="uplink-mbe-clear-filters" disabled><?php esc_html_e( 'Clear filters', 'media-bridge-for-etch' ); ?></button>
+							</div>
 							<form id="uplink-mbe-media-search" role="search">
 								<label class="screen-reader-text" for="uplink-mbe-search-input"><?php esc_html_e( 'Search media', 'media-bridge-for-etch' ); ?></label>
 								<input type="search" id="uplink-mbe-search-input" placeholder="<?php esc_attr_e( 'Search media…', 'media-bridge-for-etch' ); ?>">
@@ -278,12 +322,51 @@ final class Native_Media_Library {
 							<dl class="uplink-mbe-attachment-meta">
 								<div><dt><?php esc_html_e( 'Sizes', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-attachment-dimension" id="uplink-mbe-attachment-dimensions"></span></dd></div>
 								<div><dt><?php esc_html_e( 'Collections', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-collections"></dd></div>
+								<div><dt><?php esc_html_e( 'Usage', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-usage-status" id="uplink-mbe-attachment-usage" role="status" aria-live="polite"></span></dd></div>
 							</dl>
 							<div class="uplink-mbe-attachment-actions">
 								<button type="button" class="button button-primary" id="uplink-mbe-attachment-save-alt"><?php esc_html_e( 'Save changes', 'media-bridge-for-etch' ); ?></button>
 								<a class="button" id="uplink-mbe-attachment-edit" href="#" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Edit full attachment details', 'media-bridge-for-etch' ); ?></a>
 								<button type="button" class="button button-link-delete" id="uplink-mbe-attachment-delete"><?php esc_html_e( 'Delete permanently', 'media-bridge-for-etch' ); ?></button>
 							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="uplink-mbe-modal" id="uplink-mbe-collection-manager-modal" hidden>
+					<div class="uplink-mbe-modal-backdrop" data-collection-manager-close></div>
+					<div class="uplink-mbe-modal-dialog uplink-mbe-collection-manager-dialog" role="dialog" aria-modal="true" aria-labelledby="uplink-mbe-collection-manager-title">
+						<button type="button" class="uplink-mbe-modal-close" data-collection-manager-close aria-label="<?php esc_attr_e( 'Close', 'media-bridge-for-etch' ); ?>">&times;</button>
+						<h2 id="uplink-mbe-collection-manager-title"><?php esc_html_e( 'Manage collections', 'media-bridge-for-etch' ); ?></h2>
+						<div class="uplink-mbe-manager-notice" id="uplink-mbe-manager-notice" role="status" aria-live="polite" hidden></div>
+						<section class="uplink-mbe-collection-manager-section">
+							<h3><?php esc_html_e( 'Add multiple collections', 'media-bridge-for-etch' ); ?></h3>
+							<p><?php esc_html_e( 'Enter collection names separated by commas or new lines.', 'media-bridge-for-etch' ); ?></p>
+							<label for="uplink-mbe-bulk-collection-parent"><?php esc_html_e( 'Parent collection', 'media-bridge-for-etch' ); ?></label>
+							<select id="uplink-mbe-bulk-collection-parent"></select>
+							<label for="uplink-mbe-bulk-collection-names"><?php esc_html_e( 'Collection names', 'media-bridge-for-etch' ); ?></label>
+							<textarea id="uplink-mbe-bulk-collection-names" rows="4" placeholder="<?php esc_attr_e( 'Branding, Client photos, Social media', 'media-bridge-for-etch' ); ?>"></textarea>
+							<button type="button" class="button button-primary" id="uplink-mbe-bulk-create-collections"><?php esc_html_e( 'Add collections', 'media-bridge-for-etch' ); ?></button>
+						</section>
+						<section class="uplink-mbe-collection-manager-section">
+							<div class="uplink-mbe-collection-manager-heading"><h3><?php esc_html_e( 'Delete collections', 'media-bridge-for-etch' ); ?></h3><label><input type="checkbox" id="uplink-mbe-select-all-collections"> <?php esc_html_e( 'Select all', 'media-bridge-for-etch' ); ?></label></div>
+							<p><?php esc_html_e( 'Deleting collections removes only their categorization. Media files remain in the WordPress library.', 'media-bridge-for-etch' ); ?></p>
+							<div id="uplink-mbe-collection-manager-list" class="uplink-mbe-collection-manager-list"></div>
+							<button type="button" class="button button-link-delete" id="uplink-mbe-bulk-delete-collections" disabled><?php esc_html_e( 'Delete selected collections', 'media-bridge-for-etch' ); ?></button>
+						</section>
+					</div>
+				</div>
+
+				<div class="uplink-mbe-modal" id="uplink-mbe-child-delete-modal" hidden>
+					<div class="uplink-mbe-modal-backdrop" data-child-delete-action="cancel"></div>
+					<div class="uplink-mbe-modal-dialog uplink-mbe-child-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="uplink-mbe-child-delete-title" aria-describedby="uplink-mbe-child-delete-description">
+						<button type="button" class="uplink-mbe-modal-close" data-child-delete-action="cancel" aria-label="<?php esc_attr_e( 'Close', 'media-bridge-for-etch' ); ?>">&times;</button>
+						<h2 id="uplink-mbe-child-delete-title"><?php esc_html_e( 'Delete parent collection', 'media-bridge-for-etch' ); ?></h2>
+						<p id="uplink-mbe-child-delete-description"></p>
+						<div class="uplink-mbe-child-delete-actions">
+							<button type="button" class="button" data-child-delete-action="cancel"><?php esc_html_e( 'Cancel', 'media-bridge-for-etch' ); ?></button>
+							<button type="button" class="button" id="uplink-mbe-promote-children" data-child-delete-action="promote"><?php esc_html_e( 'Promote children and delete parent', 'media-bridge-for-etch' ); ?></button>
+							<button type="button" class="button button-link-delete" id="uplink-mbe-delete-parent-children" data-child-delete-action="delete"><?php esc_html_e( 'Delete parent and child collections', 'media-bridge-for-etch' ); ?></button>
 						</div>
 					</div>
 				</div>
@@ -309,6 +392,7 @@ final class Native_Media_Library {
 		$collection = absint( $_POST['collection'] ?? 0 );
 		$search     = sanitize_text_field( wp_unslash( $_POST['search'] ?? '' ) );
 		$type       = sanitize_key( wp_unslash( $_POST['type'] ?? '' ) );
+		$date       = sanitize_text_field( wp_unslash( $_POST['date'] ?? '' ) );
 		$page       = max( 1, absint( $_POST['page'] ?? 1 ) );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		$taxonomy   = $this->etch->taxonomy();
@@ -324,6 +408,10 @@ final class Native_Media_Library {
 		);
 		if ( in_array( $type, array( 'image', 'audio', 'video', 'application' ), true ) ) {
 			$args['post_mime_type'] = $type;
+		}
+		if ( preg_match( '/^(\d{4})-(\d{2})$/', $date, $date_parts ) ) {
+			$args['year']     = absint( $date_parts[1] );
+			$args['monthnum'] = absint( $date_parts[2] );
 		}
 
 		if ( 'collection' === $filter && $collection ) {
@@ -400,6 +488,7 @@ final class Native_Media_Library {
 					'all'           => $all_count,
 					'uncategorized' => (int) $uncategorized_query->found_posts,
 				),
+				'months'      => $this->attachment_months(),
 				'pagination'  => array(
 					'page'  => $page,
 					'pages' => max( 1, (int) $query->max_num_pages ),
@@ -462,10 +551,42 @@ final class Native_Media_Library {
 	public function ajax_delete_collection(): void {
 		$this->verify_request( true );
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
-		$term_id = absint( $_POST['term_id'] ?? 0 );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
+		$term_id      = absint( $_POST['term_id'] ?? 0 );
+		$child_action = sanitize_key( wp_unslash( $_POST['child_action'] ?? '' ) );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( ! $term_id || ! $this->etch->get_term( $term_id ) ) {
 			wp_send_json_error( array( 'message' => __( 'The collection no longer exists.', 'media-bridge-for-etch' ) ), 404 );
+		}
+
+		$children = get_terms(
+			array(
+				'taxonomy'   => $this->etch->taxonomy(),
+				'hide_empty' => false,
+				'parent'     => $term_id,
+				'fields'     => 'ids',
+			)
+		);
+		$children = is_wp_error( $children ) ? array() : array_map( 'intval', $children );
+		if ( $children && ! in_array( $child_action, array( 'promote', 'delete' ), true ) ) {
+			wp_send_json_error( array( 'message' => __( 'Choose whether to promote or delete the child collections.', 'media-bridge-for-etch' ) ), 409 );
+		}
+
+		if ( 'promote' === $child_action ) {
+			foreach ( $children as $child_id ) {
+				$updated = $this->etch->update_term( $child_id, array( 'parent' => 0 ) );
+				if ( is_wp_error( $updated ) ) {
+					wp_send_json_error( array( 'message' => $updated->get_error_message() ), 400 );
+				}
+			}
+		} elseif ( 'delete' === $child_action ) {
+			foreach ( $children as $child_id ) {
+				$deleted_child = $this->etch->delete_term( $child_id );
+				if ( is_wp_error( $deleted_child ) || ! $deleted_child ) {
+					$message = is_wp_error( $deleted_child ) ? $deleted_child->get_error_message() : __( 'A child collection could not be deleted.', 'media-bridge-for-etch' );
+					wp_send_json_error( array( 'message' => $message ), 400 );
+				}
+			}
 		}
 
 		$result = $this->etch->delete_term( $term_id );
@@ -476,6 +597,95 @@ final class Native_Media_Library {
 		$this->normalize_positions();
 
 		wp_send_json_success();
+	}
+
+	public function ajax_bulk_collections(): void {
+		$this->verify_request( true );
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
+		$mode   = sanitize_key( wp_unslash( $_POST['mode'] ?? '' ) );
+		$parent = absint( $_POST['parent'] ?? 0 );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		if ( 'create' === $mode ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
+			$raw_names = sanitize_textarea_field( wp_unslash( $_POST['names'] ?? '' ) );
+			$names     = preg_split( '/[,\r\n]+/', $raw_names );
+			$names     = is_array( $names ) ? array_slice( array_values( array_unique( array_filter( array_map( 'trim', $names ) ) ) ), 0, 50 ) : array();
+			if ( ! $names ) {
+				wp_send_json_error( array( 'message' => __( 'Enter at least one collection name.', 'media-bridge-for-etch' ) ), 400 );
+			}
+			$parent_error = $this->validate_parent( $parent );
+			if ( $parent_error ) {
+				wp_send_json_error( array( 'message' => $parent_error ), 400 );
+			}
+
+			$created = 0;
+			$skipped = 0;
+			$errors  = array();
+			foreach ( $names as $name ) {
+				$result = $this->etch->create_term( array( 'name' => sanitize_text_field( $name ), 'parent' => $parent ) );
+				if ( is_wp_error( $result ) ) {
+					if ( 'term_exists' === $result->get_error_code() ) {
+						++$skipped;
+					} else {
+						$errors[] = $name;
+					}
+				} else {
+					++$created;
+				}
+			}
+			$this->normalize_positions();
+			wp_send_json_success( array( 'created' => $created, 'skipped' => $skipped, 'errors' => $errors ) );
+		}
+
+		if ( 'delete' === $mode ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON is decoded and every submitted ID is normalized with absint().
+			$term_ids = json_decode( wp_unslash( $_POST['term_ids'] ?? '[]' ), true );
+			$term_ids = is_array( $term_ids ) ? array_values( array_unique( array_filter( array_map( 'absint', $term_ids ) ) ) ) : array();
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
+			$child_action = sanitize_key( wp_unslash( $_POST['child_action'] ?? '' ) );
+			if ( ! $term_ids ) {
+				wp_send_json_error( array( 'message' => __( 'Choose at least one collection.', 'media-bridge-for-etch' ) ), 400 );
+			}
+			$all_terms = $this->etch->get_terms();
+			$all_terms = is_wp_error( $all_terms ) ? array() : $all_terms;
+			$unselected_children = array_values(
+				array_filter(
+					$all_terms,
+					static fn( WP_Term $term ): bool => in_array( (int) $term->parent, $term_ids, true ) && ! in_array( (int) $term->term_id, $term_ids, true )
+				)
+			);
+			if ( $unselected_children && ! in_array( $child_action, array( 'promote', 'delete' ), true ) ) {
+				wp_send_json_error( array( 'message' => __( 'Choose whether to promote or delete the unselected child collections.', 'media-bridge-for-etch' ) ), 409 );
+			}
+			if ( 'delete' === $child_action ) {
+				$term_ids = array_values( array_unique( array_merge( $term_ids, array_map( static fn( WP_Term $term ): int => (int) $term->term_id, $unselected_children ) ) ) );
+			} elseif ( 'promote' === $child_action ) {
+				foreach ( $unselected_children as $child ) {
+					$updated = $this->etch->update_term( (int) $child->term_id, array( 'parent' => 0 ) );
+					if ( is_wp_error( $updated ) ) {
+						wp_send_json_error( array( 'message' => $updated->get_error_message() ), 400 );
+					}
+				}
+			}
+			$terms = array_values( array_filter( array_map( fn( int $term_id ): ?WP_Term => $this->etch->get_term( $term_id ), $term_ids ) ) );
+			usort( $terms, static fn( WP_Term $first, WP_Term $second ): int => (int) ( bool ) $second->parent <=> (int) ( bool ) $first->parent );
+			$deleted = 0;
+			$errors  = array();
+			foreach ( $terms as $term ) {
+				$result = $this->etch->delete_term( (int) $term->term_id );
+				if ( is_wp_error( $result ) || ! $result ) {
+					$errors[] = (int) $term->term_id;
+				} else {
+					++$deleted;
+				}
+			}
+			$this->normalize_positions();
+			wp_send_json_success( array( 'deleted' => $deleted, 'errors' => $errors ) );
+		}
+
+		wp_send_json_error( array( 'message' => __( 'Choose a valid collection action.', 'media-bridge-for-etch' ) ), 400 );
 	}
 
 	public function ajax_assign_media(): void {
@@ -547,6 +757,18 @@ final class Native_Media_Library {
 		);
 	}
 
+	public function ajax_attachment_usage(): void {
+		$this->verify_request( false, false );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
+		$attachment_id = absint( $_POST['attachment_id'] ?? 0 );
+		if ( 'attachment' !== get_post_type( $attachment_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'The attachment no longer exists.', 'media-bridge-for-etch' ) ), 404 );
+		}
+
+		wp_send_json_success( array( 'used' => $this->attachment_is_used( $attachment_id ) ) );
+	}
+
 	public function ajax_delete_media(): void {
 		$this->verify_request( false, false );
 
@@ -554,9 +776,29 @@ final class Native_Media_Library {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON is decoded and every submitted ID is normalized with absint().
 		$media_ids = json_decode( wp_unslash( $_POST['media_ids'] ?? '[]' ), true );
 		$media_ids = is_array( $media_ids ) ? array_values( array_unique( array_filter( array_map( 'absint', $media_ids ) ) ) ) : array();
+		$acknowledge_used = isset( $_POST['acknowledge_used'] ) && '1' === sanitize_key( wp_unslash( $_POST['acknowledge_used'] ) );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( ! $media_ids ) {
 			wp_send_json_error( array( 'message' => __( 'Choose at least one media item.', 'media-bridge-for-etch' ) ), 400 );
+		}
+
+		if ( ! $acknowledge_used ) {
+			$used_ids = array_values(
+				array_filter(
+					$media_ids,
+					fn( int $media_id ): bool => 'attachment' === get_post_type( $media_id ) && current_user_can( 'delete_post', $media_id ) && $this->attachment_is_used( $media_id )
+				)
+			);
+			if ( $used_ids ) {
+				wp_send_json_error(
+					array(
+						'message'                 => __( 'One or more selected media items appear to be in use.', 'media-bridge-for-etch' ),
+						'requiresAcknowledgement' => true,
+						'usedCount'               => count( $used_ids ),
+					),
+					409
+				);
+			}
 		}
 
 		$deleted = array();
@@ -603,6 +845,7 @@ final class Native_Media_Library {
 			'fileType'    => $extension ? strtoupper( $extension ) : __( 'File', 'media-bridge-for-etch' ),
 			'fileSize'    => $file && is_file( $file ) ? size_format( (int) filesize( $file ), 1 ) : '—',
 			'dimensions'  => $width && $height ? $width . '×' . $height : '—',
+			'date'        => get_the_date( '', $attachment_id ),
 			'url'         => (string) $url,
 			'thumbnail'   => (string) ( $thumbnail ?: wp_mime_type_icon( $attachment_id ) ),
 			'isImage'     => wp_attachment_is_image( $attachment_id ),
@@ -610,6 +853,51 @@ final class Native_Media_Library {
 			'editUrl'     => (string) get_edit_post_link( $attachment_id, 'raw' ),
 			'canDelete'   => current_user_can( 'delete_post', $attachment_id ),
 		);
+	}
+
+	private function attachment_months(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A small distinct list mirrors the core Media Library date filter.
+		$rows = $wpdb->get_results(
+			"SELECT DISTINCT YEAR(post_date) AS year, MONTH(post_date) AS month FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_status = 'inherit' ORDER BY post_date DESC",
+			ARRAY_A
+		);
+		return array_map(
+			static fn( array $row ): array => array(
+				'value' => sprintf( '%04d-%02d', absint( $row['year'] ), absint( $row['month'] ) ),
+				'label' => wp_date( 'F Y', gmmktime( 12, 0, 0, absint( $row['month'] ), 15, absint( $row['year'] ) ), wp_timezone() ),
+			),
+			is_array( $rows ) ? $rows : array()
+		);
+	}
+
+	private function attachment_is_used( int $attachment_id ): bool {
+		global $wpdb;
+		$url      = (string) wp_get_attachment_url( $attachment_id );
+		$patterns = array(
+			'%' . $wpdb->esc_like( 'wp-image-' . $attachment_id ) . '%',
+			'%' . $wpdb->esc_like( '"mediaId":"' . $attachment_id . '"' ) . '%',
+			'%' . $wpdb->esc_like( '"mediaId":' . $attachment_id ) . '%',
+		);
+		if ( $url ) {
+			$patterns[] = '%' . $wpdb->esc_like( $url ) . '%';
+		}
+
+		$where = implode( ' OR ', array_fill( 0, count( $patterns ), 'post_content LIKE %s' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and placeholder fragments are controlled locally; values are prepared below.
+		$content_match = $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID != %d AND post_status NOT IN ('trash', 'auto-draft') AND ({$where}) LIMIT 1", array_merge( array( $attachment_id ), $patterns ) ) );
+		if ( $content_match ) {
+			return true;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Featured-image usage is stored in core post meta.
+		$featured_match = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value = %d LIMIT 1",
+				$attachment_id
+			)
+		);
+		return (bool) $featured_match;
 	}
 
 	private function validate_parent( int $parent, int $term_id = 0 ): string {
@@ -669,5 +957,25 @@ final class Native_Media_Library {
 		if ( ! $manage && $assign && ! current_user_can( $taxonomy->cap->assign_terms ) ) {
 			wp_send_json_error( array( 'message' => __( 'You are not allowed to assign collections.', 'media-bridge-for-etch' ) ), 403 );
 		}
+	}
+
+	private function custom_color_css( bool $modal = false ): string {
+		$settings = Plugin::settings();
+		if ( $modal ) {
+			return sprintf(
+				'.uplink-mbe-modal-browser{--mbe-modal-accent:%1$s}.uplink-mbe-modal-browser.uplink-mbe-theme-dark{--mbe-modal-accent:%2$s;--mbe-modal-bg:%3$s;--mbe-modal-surface:%4$s}@media(prefers-color-scheme:dark){.uplink-mbe-modal-browser.uplink-mbe-theme-auto{--mbe-modal-accent:%2$s;--mbe-modal-bg:%3$s;--mbe-modal-surface:%4$s}}',
+				esc_attr( $settings['light_accent'] ),
+				esc_attr( $settings['dark_accent'] ),
+				esc_attr( $settings['dark_background'] ),
+				esc_attr( $settings['dark_surface'] )
+			);
+		}
+		return sprintf(
+			'.uplink-mbe-native-wrap{--mbe-accent:%1$s}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{--mbe-accent:%2$s;--mbe-surface-muted:%3$s;--mbe-surface:%4$s;background:%3$s}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{--mbe-accent:%2$s;--mbe-surface-muted:%3$s;--mbe-surface:%4$s;background:%3$s}}',
+			esc_attr( $settings['light_accent'] ),
+			esc_attr( $settings['dark_accent'] ),
+			esc_attr( $settings['dark_background'] ),
+			esc_attr( $settings['dark_surface'] )
+		);
 	}
 }
