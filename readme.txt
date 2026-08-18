@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -69,6 +69,8 @@ For rollback, restore the site backup for a complete restoration of provider-spe
 
 == Collection galleries ==
 
+Collection Gallery is enabled by default. Administrators can turn it off under Media > Media Bridge; doing so unregisters the block and shortcode and hides the gallery generator and documentation.
+
 The Collection Gallery block displays a live gallery fed by an Etch collection. Adding or removing an image from the selected collection updates the rendered gallery without editing the page. Block controls include standard grid, tiled mosaic, circular grid, square tiles, and tiled columns; one to eight columns; image resolution; cropping and aspect ratio; spacing; random order; child collections; and an image limit.
 
 Image behavior can use the custom gallery lightbox, the native WordPress lightbox, or no interaction. The custom lightbox includes optional titles and captions, a horizontal or vertical thumbnail strip, separate lightbox image resolution, fullscreen and zoom controls, customizable colors and font sizes, and information above or below the image. It supports Escape, arrow, Home, End, Tab, Shift+Tab, plus/minus, and zero keyboard controls, traps focus while open, announces slide changes, and restores focus to the originating thumbnail when closed. Images are never linked directly to a media file or attachment page.
@@ -94,24 +96,37 @@ The WordPress Command Palette follows the same rules. Users with upload_files ca
 1. The native Etch Collections media workspace with collection filtering, adjustable thumbnail sizing, bulk selection tools, and dark appearance.
 2. The in-place attachment details modal with previous and next navigation, alt-text editing, file metadata, and collection membership.
 3. The Etch Collections tab inside the WordPress media selector for browsing organized media without leaving the editor.
-4. The Media Bridge settings for choosing an organization mode, appearance, custom manager label, pagination, and optional default Media screen.
+4. The Media Bridge settings with organization mode, accessible appearance colors, custom manager label, pagination, default Media screen, and current plugin status.
 5. Manage multiple collections at once with comma-delimited creation and taxonomy-only deletion.
 6. Browse media in a compact list view with media type, file-extension, and upload-date filters.
 7. Customize accessible light- and dark-mode interface colors with live contrast validation.
+8. Choose a parent or child collection directly in the Collection Gallery block.
+9. Build and preview a collection-powered gallery with the visual shortcode generator.
+10. Use the Gallery & shortcode documentation tab for block guidance, shortcode attributes, and lightbox options.
 
 == Upgrade Notice ==
 
-= 1.4.0 =
+= 1.4.1 =
 
-Adds collection-powered galleries, an accessible custom lightbox, a visual shortcode generator, extension filtering, and gallery reliability fixes. Etch must remain installed and active.
+Improves the Media Collections modal and fixes collection-aware uploads. Etch must remain installed and active.
 
 == Changelog ==
+
+= 1.4.1 =
+
+* Matches the Media Collections modal sidebar spacing and controls to the main media manager.
+* Applies the configured appearance colors consistently inside the Media Collections modal.
+* Refreshes the modal collection view as soon as an upload completes.
+* Adds modal uploads to the collection that was selected when the upload began.
 
 = 1.4.0 =
 
 * Adds a file-extension filter populated from extensions present in the media library.
 * Expands Clear filters to reset media type, file extension, upload date, and search.
+* Adds the main media filters and Clear filters to the Media Collections tab in the Add Image modal.
 * Adds a dynamic Collection Gallery block and matching shortcode fed automatically by a collection.
+* Adds an enabled-by-default setting that can unregister and hide all Collection Gallery functionality.
+* Adds aligned collection counts, collapsible parents, and parent chevrons to the collection tree.
 * Adds a visual shortcode generator with a live gallery preview in the media manager.
 * Adds grid, columns, circles, square, and true masonry mosaic gallery layouts with optional aspect-ratio cropping.
 * Adds thumbnail title and caption controls, including position, typography, color, and background styling.

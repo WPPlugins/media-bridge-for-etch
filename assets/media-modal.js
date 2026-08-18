@@ -6,9 +6,9 @@
 		return;
 	}
 
-	async function request( data ) {
+	async function request( action, data ) {
 		const body = new FormData();
-		body.append( 'action', 'uplink_mbe_native_state' );
+		body.append( 'action', action );
 		body.append( 'nonce', config.nonce );
 		Object.entries( data ).forEach( ( [ key, value ] ) => body.append( key, value ) );
 
@@ -24,25 +24,78 @@
 		return payload.data || {};
 	}
 
+	async function refreshAfterUpload( frame, attachment ) {
+		const id = Number( attachment.get( 'id' ) || attachment.id );
+		if ( ! id ) {
+			return;
+		}
+
+		const collection = Number( frame.uplinkMbeCollectionId ) || 0;
+		const shouldAssign = 'collection' === frame.uplinkMbeCollectionFilter && collection;
+		try {
+			if ( shouldAssign ) {
+				await request( 'uplink_mbe_assign_media', {
+					media_ids: JSON.stringify( [ id ] ),
+					collection,
+					mode: 'add',
+				} );
+			}
+		} catch ( error ) {
+			frame.uplinkMbeUploadError = error.message;
+		} finally {
+			const currentView = frame.uplinkMbeCollectionsView;
+			if ( currentView ) {
+				currentView.resetAndFetch();
+			}
+		}
+	}
+
+	function watchUpload( frame, attachment ) {
+		let handled = false;
+		const complete = () => {
+			if ( handled || attachment.get( 'uploading' ) || ! ( attachment.get( 'id' ) || attachment.id ) ) {
+				return;
+			}
+			handled = true;
+			attachment.off( 'change:uploading change:id', complete );
+			refreshAfterUpload( frame, attachment );
+		};
+
+		attachment.on( 'change:uploading change:id', complete );
+		complete();
+	}
+
 	const CollectionsView = wp.media.View.extend( {
 		className: 'uplink-mbe-modal-browser',
 
 		events: {
+			'click .uplink-mbe-modal-collection-toggle': 'toggleCollection',
 			'click .uplink-mbe-modal-collection': 'selectCollection',
 			'click .uplink-mbe-modal-item': 'toggleAttachment',
 			'submit .uplink-mbe-modal-search': 'searchMedia',
+			'change .uplink-mbe-modal-type-filter': 'changeTypeFilter',
+			'change .uplink-mbe-modal-extension-filter': 'changeExtensionFilter',
+			'change .uplink-mbe-modal-date-filter': 'changeDateFilter',
+			'click .uplink-mbe-modal-clear-filters': 'clearFilters',
 		},
 
 		initialize( options ) {
 			this.controller = options.controller;
 			this.selection = this.controller.state().get( 'selection' );
-			this.filter = 'all';
-			this.collection = 0;
+			this.filter = this.controller.uplinkMbeCollectionFilter || 'all';
+			this.collection = Number( this.controller.uplinkMbeCollectionId ) || 0;
+			this.controller.uplinkMbeCollectionsView = this;
 			this.search = '';
 			this.page = 1;
 			this.pages = 1;
 			this.media = [];
 			this.collections = [];
+			this.counts = { all: 0, uncategorized: 0 };
+			this.months = [];
+			this.extensions = [];
+			this.extension = '';
+			this.date = '';
+			this.collapsedCollections = new Set();
 			this.loading = false;
 			this.requestId = 0;
 
@@ -65,13 +118,29 @@
 				$( '<h2 id="uplink-mbe-modal-heading" />' ).text( config.strings.heading ),
 				$( '<p />' ).text( config.strings.instructions )
 			) );
+			const tools = $( '<div class="uplink-mbe-modal-tools" />' );
+			const filters = $( '<div class="uplink-mbe-modal-filters" />' );
+			this.$typeFilter = $( '<select class="uplink-mbe-modal-type-filter" />' ).attr( 'aria-label', config.strings.filterByType );
+			[
+				[ '', config.strings.allTypes ],
+				[ 'image', config.strings.images ],
+				[ 'audio', config.strings.audio ],
+				[ 'video', config.strings.video ],
+				[ 'application', config.strings.documents ],
+			].forEach( ( option ) => this.$typeFilter.append( $( '<option />' ).val( option[ 0 ] ).text( option[ 1 ] ) ) );
+			this.$extensionFilter = $( '<select class="uplink-mbe-modal-extension-filter" />' ).attr( 'aria-label', config.strings.filterByExtension );
+			this.$dateFilter = $( '<select class="uplink-mbe-modal-date-filter" />' ).attr( 'aria-label', config.strings.filterByDate );
+			this.$clearFilters = $( '<button type="button" class="button uplink-mbe-modal-clear-filters" />' ).text( config.strings.clearFilters );
+			filters.append( this.$typeFilter, this.$extensionFilter, this.$dateFilter, this.$clearFilters );
+
 			const form = $( '<form class="uplink-mbe-modal-search" role="search" />' );
 			form.append(
 				$( '<label class="screen-reader-text" for="uplink-mbe-modal-search-input" />' ).text( config.strings.searchLabel ),
 				$( '<input id="uplink-mbe-modal-search-input" type="search" />' ).attr( 'placeholder', `${ config.strings.search }…` ),
 				$( '<button type="submit" class="button" />' ).text( config.strings.search )
 			);
-			header.append( form );
+			tools.append( filters, form );
+			header.append( tools );
 
 			this.$collections = $( '<nav class="uplink-mbe-modal-collections" />' ).attr( 'aria-label', config.strings.tab );
 			this.$grid = $( '<div class="uplink-mbe-modal-grid" aria-live="polite" />' );
@@ -100,21 +169,31 @@
 			this.$loading.text( append ? config.strings.loading : '' );
 
 			try {
-				const data = await request( {
+				const data = await request( 'uplink_mbe_native_state', {
 					filter: this.filter,
 					collection: this.collection,
 					page: this.page,
 					search: this.search,
 					type: this.mediaType,
+					extension: this.extension,
+					date: this.date,
 				} );
 				if ( requestId !== this.requestId ) {
 					return;
 				}
 				this.collections = data.collections || [];
+				this.counts = data.counts || this.counts;
+				this.months = data.months || [];
+				this.extensions = data.extensions || [];
 				this.pages = data.pagination?.pages || 1;
 				this.media = append ? this.media.concat( data.media || [] ) : ( data.media || [] );
 				this.renderCollections();
+				this.renderFilters();
 				this.renderMedia();
+				if ( this.controller.uplinkMbeUploadError ) {
+					this.$grid.prepend( $( '<p class="uplink-mbe-modal-message is-error" />' ).text( this.controller.uplinkMbeUploadError ) );
+					this.controller.uplinkMbeUploadError = '';
+				}
 			} catch ( error ) {
 				this.$grid.empty().append( $( '<p class="uplink-mbe-modal-message is-error" />' ).text( error.message ) );
 			} finally {
@@ -127,31 +206,109 @@
 			}
 		},
 
+		renderFilters() {
+			this.$typeFilter.val( this.mediaType );
+			this.$extensionFilter.empty().append( $( '<option />' ).val( '' ).text( config.strings.allExtensions ) );
+			this.extensions.forEach( ( item ) => this.$extensionFilter.append( $( '<option />' ).val( item.value ).text( item.label ) ) );
+			this.$extensionFilter.val( this.extension );
+			this.$dateFilter.empty().append( $( '<option />' ).val( '' ).text( config.strings.allDates ) );
+			this.months.forEach( ( item ) => this.$dateFilter.append( $( '<option />' ).val( item.value ).text( item.label ) ) );
+			this.$dateFilter.val( this.date );
+			this.$clearFilters.prop( 'disabled', ! ( this.mediaType || this.extension || this.date || this.search ) );
+		},
+
 		renderCollections() {
 			this.$collections.empty();
 			this.$collections.append(
-				this.collectionButton( config.strings.allMedia, 'all', 0, false ),
-				this.collectionButton( config.strings.uncategorized, 'uncategorized', 0, false )
+				$( '<h3 class="uplink-mbe-modal-collections-title" />' ).text( config.strings.collections )
 			);
-			this.collections.filter( ( item ) => 0 === item.parent ).forEach( ( item ) => {
-				this.$collections.append( this.collectionButton( item.name, 'collection', item.id, false ) );
-				this.collections.filter( ( child ) => child.parent === item.id ).forEach( ( child ) => {
-					this.$collections.append( this.collectionButton( child.name, 'collection', child.id, true ) );
-				} );
+
+			const special = $( '<div class="uplink-mbe-modal-special-collections" />' ).append(
+				this.collectionButton( config.strings.allMedia, 'all', 0, this.counts.all, 'format-gallery' ),
+				this.collectionButton( config.strings.uncategorized, 'uncategorized', 0, this.counts.uncategorized, 'open-folder' )
+			);
+			const list = $( '<ul class="uplink-mbe-modal-collection-list" />' );
+
+			this.collections.filter( ( item ) => 0 === Number( item.parent ) ).forEach( ( item ) => {
+				const children = this.collections.filter( ( child ) => Number( child.parent ) === Number( item.id ) );
+				const collapsed = this.collapsedCollections.has( Number( item.id ) );
+				const listItem = $( '<li class="uplink-mbe-modal-collection-item" />' ).toggleClass( 'is-collapsed', collapsed );
+				const row = $( '<div class="uplink-mbe-modal-collection-row" />' );
+
+				if ( children.length ) {
+					const childListId = `uplink-mbe-modal-subcollections-${ item.id }`;
+					row.append(
+						$( '<button type="button" class="uplink-mbe-modal-collection-toggle" />' )
+							.attr( {
+								'data-collection': item.id,
+								'aria-expanded': collapsed ? 'false' : 'true',
+								'aria-controls': childListId,
+								'aria-label': collapsed ? config.strings.expandCollection : config.strings.collapseCollection,
+							} )
+							.append( $( '<span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true" />' ) ),
+						this.collectionButton( item.name, 'collection', item.id, item.count, null )
+					);
+
+					const childList = $( '<ul class="uplink-mbe-modal-subcollection-list" />' ).attr( 'id', childListId );
+					if ( collapsed ) {
+						childList.attr( 'hidden', 'hidden' );
+					}
+					children.forEach( ( child ) => {
+						childList.append(
+							$( '<li />' ).append(
+								this.collectionButton( child.name, 'collection', child.id, child.count, 'category' )
+							)
+						);
+					} );
+					listItem.append( row, childList );
+				} else {
+					row.append(
+						$( '<span class="uplink-mbe-modal-collection-toggle" aria-hidden="true" />' ),
+						this.collectionButton( item.name, 'collection', item.id, item.count, 'open-folder' )
+					);
+					listItem.append( row );
+				}
+				list.append( listItem );
 			} );
+
+			this.$collections.append( special, list );
 		},
 
-		collectionButton( label, filter, collection, child ) {
+		collectionButton( label, filter, collection, count, icon ) {
 			const active = this.filter === filter && this.collection === collection;
-			return $( '<button type="button" class="uplink-mbe-modal-collection" />' )
-				.toggleClass( 'is-child', child )
+			const button = $( '<button type="button" class="uplink-mbe-modal-collection" />' )
 				.toggleClass( 'is-active', active )
+				.toggleClass( 'has-icon', Boolean( icon ) )
 				.attr( {
 					'data-filter': filter,
 					'data-collection': collection,
 					'aria-pressed': active ? 'true' : 'false',
-				} )
-				.append( $( '<span class="dashicons dashicons-open-folder" aria-hidden="true" />' ), $( '<span />' ).text( label ) );
+				} );
+
+			if ( icon ) {
+				button.append( $( `<span class="dashicons dashicons-${ icon }" aria-hidden="true" />` ) );
+			}
+
+			button.append( $( '<span class="uplink-mbe-modal-collection-name" />' ).text( label ) );
+
+			if ( Number.isFinite( Number( count ) ) ) {
+				button.append(
+					$( '<span class="uplink-mbe-modal-collection-count" aria-hidden="true" />' ).text( count )
+				);
+			}
+			return button;
+		},
+
+		toggleCollection( event ) {
+			event.preventDefault();
+			event.stopPropagation();
+			const collection = Number( event.currentTarget.dataset.collection );
+			if ( this.collapsedCollections.has( collection ) ) {
+				this.collapsedCollections.delete( collection );
+			} else {
+				this.collapsedCollections.add( collection );
+			}
+			this.renderCollections();
 		},
 
 		renderMedia() {
@@ -210,6 +367,8 @@
 		selectCollection( event ) {
 			this.filter = event.currentTarget.dataset.filter;
 			this.collection = Number( event.currentTarget.dataset.collection ) || 0;
+			this.controller.uplinkMbeCollectionFilter = this.filter;
+			this.controller.uplinkMbeCollectionId = this.collection;
 			this.page = 1;
 			this.media = [];
 			this.fetchMedia( false );
@@ -218,6 +377,36 @@
 		searchMedia( event ) {
 			event.preventDefault();
 			this.search = this.$( '#uplink-mbe-modal-search-input' ).val().trim();
+			this.page = 1;
+			this.media = [];
+			this.fetchMedia( false );
+		},
+
+		changeTypeFilter( event ) {
+			this.mediaType = event.currentTarget.value;
+			this.resetAndFetch();
+		},
+
+		changeExtensionFilter( event ) {
+			this.extension = event.currentTarget.value;
+			this.resetAndFetch();
+		},
+
+		changeDateFilter( event ) {
+			this.date = event.currentTarget.value;
+			this.resetAndFetch();
+		},
+
+		clearFilters() {
+			this.mediaType = '';
+			this.extension = '';
+			this.date = '';
+			this.search = '';
+			this.$( '#uplink-mbe-modal-search-input' ).val( '' );
+			this.resetAndFetch();
+		},
+
+		resetAndFetch() {
 			this.page = 1;
 			this.media = [];
 			this.fetchMedia( false );
@@ -271,6 +460,9 @@
 
 		selectPrototype.bindHandlers = function () {
 			originalBindHandlers.apply( this, arguments );
+			this.listenTo( wp.Uploader.queue, 'add', function ( attachment ) {
+				watchUpload( this, attachment );
+			} );
 			this.on( 'content:render:uplink-mbe-collections', function () {
 				this.$el.removeClass( 'hide-toolbar' );
 				this.content.set( new CollectionsView( { controller: this } ) );

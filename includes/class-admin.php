@@ -72,6 +72,7 @@ final class Admin {
 			'dark_surface'     => $dark_surface,
 			'manager_label'    => $manager_label,
 			'default_media_screen' => empty( $input['default_media_screen'] ) ? 0 : 1,
+			'collection_gallery' => empty( $input['collection_gallery'] ) ? 0 : 1,
 			'deep_folder_mode' => 'nearest_parent',
 		);
 	}
@@ -132,7 +133,8 @@ final class Admin {
 		$logs      = Logger::all();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Selects display-only admin content.
 		$active_tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'settings';
-		if ( ! in_array( $active_tab, array( 'settings', 'gallery' ), true ) ) {
+		$gallery_enabled = ! empty( $settings['collection_gallery'] );
+		if ( ! in_array( $active_tab, $gallery_enabled ? array( 'settings', 'gallery' ) : array( 'settings' ), true ) ) {
 			$active_tab = 'settings';
 		}
 		?>
@@ -143,7 +145,9 @@ final class Admin {
 			<?php $this->notices(); ?>
 			<nav class="nav-tab-wrapper uplink-mbe-tabs" aria-label="<?php esc_attr_e( 'Media Bridge sections', 'media-bridge-for-etch' ); ?>">
 				<a class="nav-tab <?php echo 'settings' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'settings', $this->page_url() ) ); ?>" <?php echo 'settings' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Settings', 'media-bridge-for-etch' ); ?></a>
-				<a class="nav-tab <?php echo 'gallery' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'gallery', $this->page_url() ) ); ?>" <?php echo 'gallery' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Gallery & shortcode', 'media-bridge-for-etch' ); ?></a>
+				<?php if ( $gallery_enabled ) : ?>
+					<a class="nav-tab <?php echo 'gallery' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'gallery', $this->page_url() ) ); ?>" <?php echo 'gallery' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Gallery & shortcode', 'media-bridge-for-etch' ); ?></a>
+				<?php endif; ?>
 			</nav>
 
 			<?php if ( 'settings' === $active_tab ) : ?>
@@ -214,6 +218,9 @@ final class Admin {
 						<label for="uplink-mbe-manager-label"><?php esc_html_e( 'Media manager label', 'media-bridge-for-etch' ); ?></label>
 						<input type="text" class="regular-text" id="uplink-mbe-manager-label" name="uplink_mbe_settings[manager_label]" value="<?php echo esc_attr( $settings['manager_label'] ); ?>" maxlength="80">
 						<p class="description"><?php esc_html_e( 'Changes the client-facing Media menu, page title, information popup, and media-selection tab. The default is Etch Collections.', 'media-bridge-for-etch' ); ?></p>
+						<input type="hidden" name="uplink_mbe_settings[collection_gallery]" value="0">
+						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[collection_gallery]" value="1" <?php checked( $gallery_enabled ); ?>><span><?php esc_html_e( 'Enable Collection Gallery', 'media-bridge-for-etch' ); ?></span></label>
+						<p class="description"><?php esc_html_e( 'Enables the Collection Gallery block, shortcode, visual generator, frontend assets, and gallery documentation.', 'media-bridge-for-etch' ); ?></p>
 						<?php if ( $native ) : ?>
 							<input type="hidden" name="uplink_mbe_settings[default_media_screen]" value="0">
 							<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[default_media_screen]" value="1" <?php checked( $settings['default_media_screen'] ); ?>><span><?php

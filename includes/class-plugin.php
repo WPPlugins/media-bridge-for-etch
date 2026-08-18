@@ -64,7 +64,9 @@ final class Plugin {
 			'wicked'     => new Wicked_Provider(),
 			'happyfiles' => new HappyFiles_Provider(),
 		);
-		new Collection_Gallery( $this->providers['etch'] );
+		if ( ! empty( self::settings()['collection_gallery'] ) ) {
+			new Collection_Gallery( $this->providers['etch'] );
+		}
 		add_action( 'init', array( $this, 'boot' ), 100 );
 		if ( is_admin() ) {
 			add_action( 'admin_enqueue_scripts', array( $this, 'command_palette_assets' ), 20 );
@@ -181,6 +183,7 @@ final class Plugin {
 			'dark_surface'     => '#23272b',
 			'manager_label'    => 'Etch Collections',
 			'default_media_screen' => 0,
+			'collection_gallery' => 1,
 			'deep_folder_mode' => 'nearest_parent',
 		);
 	}

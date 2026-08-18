@@ -46,6 +46,9 @@ final class Native_Media_Library {
 				'defaultMediaScreen' => ! empty( Plugin::settings()['default_media_screen'] ),
 				'strings'    => array(
 					'allMedia'       => __( 'All media', 'media-bridge-for-etch' ),
+					'collapseCollection' => __( 'Collapse collection', 'media-bridge-for-etch' ),
+					'collections'    => __( 'Collections', 'media-bridge-for-etch' ),
+					'expandCollection' => __( 'Expand collection', 'media-bridge-for-etch' ),
 					'altTextPresent' => __( 'Alt text provided', 'media-bridge-for-etch' ),
 					'empty'          => __( 'No media found in this collection.', 'media-bridge-for-etch' ),
 					/* translators: %s is the administrator-defined media manager label. */
@@ -54,6 +57,16 @@ final class Native_Media_Library {
 					'heading'        => sprintf( __( 'Browse %s', 'media-bridge-for-etch' ), $manager_label ),
 					'instructions'   => __( 'Choose a collection, then select one or more media items for the current field.', 'media-bridge-for-etch' ),
 					'loading'        => __( 'Loading media…', 'media-bridge-for-etch' ),
+					'allDates'       => __( 'All dates', 'media-bridge-for-etch' ),
+					'allExtensions'  => __( 'All extensions', 'media-bridge-for-etch' ),
+					'allTypes'       => __( 'All media items', 'media-bridge-for-etch' ),
+					'audio'          => __( 'Audio', 'media-bridge-for-etch' ),
+					'clearFilters'   => __( 'Clear filters', 'media-bridge-for-etch' ),
+					'documents'      => __( 'Documents', 'media-bridge-for-etch' ),
+					'filterByDate'   => __( 'Filter by upload date', 'media-bridge-for-etch' ),
+					'filterByExtension' => __( 'Filter by file extension', 'media-bridge-for-etch' ),
+					'filterByType'   => __( 'Filter by type', 'media-bridge-for-etch' ),
+					'images'         => __( 'Images', 'media-bridge-for-etch' ),
 					'search'         => __( 'Search media', 'media-bridge-for-etch' ),
 					/* translators: %s is the administrator-defined media manager label. */
 					'searchLabel'    => sprintf( __( 'Search %s', 'media-bridge-for-etch' ), $manager_label ),
@@ -61,6 +74,7 @@ final class Native_Media_Library {
 					'selectMedia'    => __( 'Select %s', 'media-bridge-for-etch' ),
 					'tab'            => $manager_label,
 					'uncategorized'  => __( 'Uncategorized', 'media-bridge-for-etch' ),
+					'video'          => __( 'Video', 'media-bridge-for-etch' ),
 				),
 			)
 		);
@@ -97,7 +111,8 @@ final class Native_Media_Library {
 		wp_add_inline_style( 'uplink-mbe-native-media', $this->custom_color_css() );
 		wp_enqueue_script( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.js', array( 'media-editor' ), UPLINK_MBE_VERSION, true );
 
-		$taxonomy = get_taxonomy( $this->etch->taxonomy() );
+		$taxonomy        = get_taxonomy( $this->etch->taxonomy() );
+		$gallery_enabled = ! empty( Plugin::settings()['collection_gallery'] );
 		wp_localize_script(
 			'uplink-mbe-native-media',
 			'uplinkMbeNativeMedia',
@@ -107,7 +122,8 @@ final class Native_Media_Library {
 				'altIconUrl'   => UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg',
 				'pageSize'     => self::PAGE_SIZE,
 				'pagination'   => ! empty( Plugin::settings()['native_pagination'] ),
-				'openGalleryGenerator' => isset( $_GET['mbe_gallery_generator'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['mbe_gallery_generator'] ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This only opens a non-mutating interface panel.
+				'galleryEnabled' => $gallery_enabled,
+				'openGalleryGenerator' => $gallery_enabled && isset( $_GET['mbe_gallery_generator'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['mbe_gallery_generator'] ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This only opens a non-mutating interface panel.
 				'canManage'    => $taxonomy && current_user_can( $taxonomy->cap->manage_terms ),
 				'deletionSync' => ! empty( Plugin::settings()['sync_deletions'] ) && 'native' !== Plugin::settings()['provider'],
 				'strings'      => array(
@@ -144,6 +160,8 @@ final class Native_Media_Library {
 					'deletedMediaPartial'  => __( 'Some selected media could not be deleted.', 'media-bridge-for-etch' ),
 					'deletedCollections'   => __( 'Collections deleted. Media files were not removed.', 'media-bridge-for-etch' ),
 					'editCollection'       => __( 'Edit collection', 'media-bridge-for-etch' ),
+					'expandCollection'     => __( 'Expand collection', 'media-bridge-for-etch' ),
+					'collapseCollection'   => __( 'Collapse collection', 'media-bridge-for-etch' ),
 					'editFullDetails'      => __( 'Edit full attachment details', 'media-bridge-for-etch' ),
 					'empty'                => __( 'No media found in this view.', 'media-bridge-for-etch' ),
 					'error'                => __( 'Something went wrong. Please try again.', 'media-bridge-for-etch' ),
@@ -184,7 +202,8 @@ final class Native_Media_Library {
 		}
 		$taxonomy     = get_taxonomy( $this->etch->taxonomy() );
 		$can_manage   = $taxonomy && current_user_can( $taxonomy->cap->manage_terms );
-		$appearance   = Plugin::settings()['appearance'];
+		$appearance      = Plugin::settings()['appearance'];
+		$gallery_enabled = ! empty( Plugin::settings()['collection_gallery'] );
 		$manager_label = $this->manager_label();
 		/* translators: %s is the administrator-defined media manager label. */
 		$about_label = sprintf( __( 'About %s', 'media-bridge-for-etch' ), $manager_label );
@@ -217,7 +236,9 @@ final class Native_Media_Library {
 					<output id="uplink-mbe-grid-size-value" for="uplink-mbe-grid-size">240px</output>
 				</div>
 				<div class="uplink-mbe-native-heading-actions">
-					<button type="button" class="button" id="uplink-mbe-create-gallery" disabled><?php esc_html_e( 'Create gallery', 'media-bridge-for-etch' ); ?></button>
+					<?php if ( $gallery_enabled ) : ?>
+						<button type="button" class="button" id="uplink-mbe-create-gallery" disabled><?php esc_html_e( 'Create gallery', 'media-bridge-for-etch' ); ?></button>
+					<?php endif; ?>
 					<?php if ( current_user_can( 'upload_files' ) ) : ?>
 						<button type="button" class="button button-primary" id="uplink-mbe-upload-media"><?php esc_html_e( 'Upload media', 'media-bridge-for-etch' ); ?></button>
 					<?php endif; ?>
@@ -377,6 +398,7 @@ final class Native_Media_Library {
 					</div>
 				</div>
 
+				<?php if ( $gallery_enabled ) : ?>
 				<div class="uplink-mbe-modal" id="uplink-mbe-gallery-generator-modal" hidden>
 					<div class="uplink-mbe-modal-backdrop" data-gallery-generator-close></div>
 					<div class="uplink-mbe-modal-dialog uplink-mbe-gallery-generator-dialog" role="dialog" aria-modal="true" aria-labelledby="uplink-mbe-gallery-generator-title">
@@ -442,6 +464,7 @@ final class Native_Media_Library {
 						</div>
 					</div>
 				</div>
+				<?php endif; ?>
 			<?php endif; ?>
 		</div>
 		<?php
@@ -1119,7 +1142,7 @@ final class Native_Media_Library {
 		$settings = Plugin::settings();
 		if ( $modal ) {
 			return sprintf(
-				'.uplink-mbe-modal-browser{--mbe-modal-accent:%1$s}.uplink-mbe-modal-browser.uplink-mbe-theme-dark{--mbe-modal-accent:%2$s;--mbe-modal-bg:%3$s;--mbe-modal-surface:%4$s}@media(prefers-color-scheme:dark){.uplink-mbe-modal-browser.uplink-mbe-theme-auto{--mbe-modal-accent:%2$s;--mbe-modal-bg:%3$s;--mbe-modal-surface:%4$s}}',
+				'.uplink-mbe-modal-browser{--mbe-modal-accent:%1$s;--mbe-modal-accent-soft:color-mix(in srgb,var(--mbe-modal-accent) 18%%,var(--mbe-modal-surface));--mbe-modal-accent-text:var(--mbe-modal-accent)}.uplink-mbe-modal-browser.uplink-mbe-theme-dark{--mbe-modal-accent:%2$s;--mbe-modal-bg:%3$s;--mbe-modal-surface:%4$s}@media(prefers-color-scheme:dark){.uplink-mbe-modal-browser.uplink-mbe-theme-auto{--mbe-modal-accent:%2$s;--mbe-modal-bg:%3$s;--mbe-modal-surface:%4$s}}',
 				esc_attr( $settings['light_accent'] ),
 				esc_attr( $settings['dark_accent'] ),
 				esc_attr( $settings['dark_background'] ),
@@ -1127,7 +1150,7 @@ final class Native_Media_Library {
 			);
 		}
 		return sprintf(
-			'.uplink-mbe-native-wrap{--mbe-accent:%1$s}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{--mbe-accent:%2$s;--mbe-surface-muted:%3$s;--mbe-surface:%4$s;background:%3$s}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{--mbe-accent:%2$s;--mbe-surface-muted:%3$s;--mbe-surface:%4$s;background:%3$s}}',
+			'.uplink-mbe-native-wrap{--mbe-accent:%1$s;--mbe-accent-soft:color-mix(in srgb,var(--mbe-accent) 18%%,var(--mbe-surface))}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{--mbe-accent:%2$s;--mbe-surface-muted:%3$s;--mbe-surface:%4$s;background:%3$s}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{--mbe-accent:%2$s;--mbe-surface-muted:%3$s;--mbe-surface:%4$s;background:%3$s}}',
 			esc_attr( $settings['light_accent'] ),
 			esc_attr( $settings['dark_accent'] ),
 			esc_attr( $settings['dark_background'] ),

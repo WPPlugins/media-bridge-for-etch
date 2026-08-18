@@ -219,6 +219,7 @@ body.media_page_etch-collections #wpfooter {
 
 .uplink-mbe-native-heading-actions {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 8px;
 	justify-self: end;
 }
@@ -345,8 +346,19 @@ body.uplink-mbe-upload-only .media-frame-content {
 	list-style: none;
 }
 
+.uplink-mbe-collection-item {
+	margin: 0;
+	padding: 0;
+}
+
 .uplink-mbe-subcollection-list {
-	padding-left: 22px;
+	margin-left: 14px;
+	padding-left: 14px;
+	border-left: 1px solid var(--mbe-border);
+}
+
+.uplink-mbe-subcollection-list[hidden] {
+	display: none !important;
 }
 
 .uplink-mbe-collection-row {
@@ -356,11 +368,45 @@ body.uplink-mbe-upload-only .media-frame-content {
 	border-radius: 4px;
 }
 
+.uplink-mbe-collection-toggle {
+	display: grid;
+	place-items: center;
+	flex: 0 0 30px;
+	width: 30px;
+	height: 32px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--mbe-muted);
+	cursor: pointer;
+}
+
+.uplink-mbe-collection-toggle:hover,
+.uplink-mbe-collection-toggle:focus-visible {
+	border-color: var(--mbe-control-border);
+	background: var(--mbe-surface);
+	color: var(--mbe-text);
+}
+
+.uplink-mbe-collection-toggle .dashicons {
+	width: 18px;
+	height: 18px;
+	font-size: 18px;
+	transition: transform 0.16s ease;
+}
+
+.uplink-mbe-collection-item.is-collapsed > .uplink-mbe-collection-row .uplink-mbe-collection-toggle .dashicons {
+	transform: rotate(-90deg);
+}
+
 .uplink-mbe-collection-filter {
 	display: grid;
-	grid-template-columns: 20px minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
 	gap: 7px;
+	flex: 1 1 auto;
+	min-width: 0;
 	width: 100%;
 	min-height: 38px;
 	padding: 6px 8px;
@@ -372,6 +418,10 @@ body.uplink-mbe-upload-only .media-frame-content {
 	cursor: pointer;
 }
 
+.uplink-mbe-collection-filter.has-icon {
+	grid-template-columns: 20px minmax(0, 1fr) auto;
+}
+
 .uplink-mbe-collection-filter:hover,
 .uplink-mbe-collection-filter:focus-visible {
 	background: var(--mbe-surface);
@@ -380,7 +430,7 @@ body.uplink-mbe-upload-only .media-frame-content {
 
 .uplink-mbe-collection-filter.is-active {
 	background: var(--mbe-accent-soft);
-	border-color: #72aee6;
+	border-color: var(--mbe-accent);
 	color: var(--mbe-accent);
 }
 
@@ -404,12 +454,19 @@ body.uplink-mbe-upload-only .media-frame-content {
 }
 
 .uplink-mbe-collection-count {
-	min-width: 18px;
-	padding: 0 5px;
-	border-radius: 10px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	justify-self: end;
+	box-sizing: border-box;
+	min-width: 32px;
+	height: 22px;
+	padding: 0 7px;
+	border-radius: 999px;
 	background: rgba(0, 0, 0, 0.08);
 	font-size: 11px;
-	line-height: 18px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
 	text-align: center;
 }
 
@@ -1623,6 +1680,59 @@ body.uplink-mbe-modal-open {
 	}
 }
 
+/* Keep the dropdown affordance visible after the custom light/dark control
+ * backgrounds replace WordPress' native select styling. */
+.uplink-mbe-native-wrap select {
+	-webkit-appearance: none;
+	appearance: none;
+	padding-right: 40px !important;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='18' viewBox='0 0 14 18' fill='none' stroke='%23646970' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 7 4-4 4 4M3 11l4 4 4-4'/%3E%3C/svg%3E") !important;
+	background-repeat: no-repeat !important;
+	background-position: right 12px center !important;
+	background-size: 14px 18px !important;
+}
+
+.uplink-mbe-native-wrap.uplink-mbe-theme-dark select {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='18' viewBox='0 0 14 18' fill='none' stroke='%23b2b8bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 7 4-4 4 4M3 11l4 4 4-4'/%3E%3C/svg%3E") !important;
+}
+
+@media (prefers-color-scheme: dark) {
+	.uplink-mbe-native-wrap.uplink-mbe-theme-auto select {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='18' viewBox='0 0 14 18' fill='none' stroke='%23b2b8bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 7 4-4 4 4M3 11l4 4 4-4'/%3E%3C/svg%3E") !important;
+	}
+}
+
+@media (min-width: 901px) and (max-width: 1800px) {
+	.uplink-mbe-native-heading {
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 14px 18px;
+	}
+
+	.uplink-mbe-grid-size-control {
+		grid-column: 1 / -1;
+		grid-row: 2;
+		max-width: 520px;
+	}
+}
+
+@media (min-width: 901px) and (max-width: 1200px) {
+	.uplink-mbe-native-heading {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.uplink-mbe-native-heading-actions {
+		grid-column: 1;
+		grid-row: 2;
+		justify-self: start;
+	}
+
+	.uplink-mbe-grid-size-control {
+		grid-column: 1;
+		grid-row: 3;
+		justify-self: start;
+	}
+}
+
 @media (max-width: 900px) {
 	.uplink-mbe-media-grid.is-list-view .uplink-mbe-media-filename {
 		display: none;
@@ -1642,13 +1752,20 @@ body.uplink-mbe-modal-open {
 	}
 
 	.uplink-mbe-native-heading {
-		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 14px 18px;
 	}
 
-	.uplink-mbe-grid-size-control {
-		grid-column: 1 / -1;
+	.uplink-mbe-native-heading-actions {
+		grid-column: 1;
 		grid-row: 2;
+		justify-self: start;
+	}
+
+	.uplink-mbe-grid-size-control {
+		grid-column: 1;
+		grid-row: 3;
+		justify-self: start;
 		max-width: 360px;
 	}
 
@@ -1667,6 +1784,42 @@ body.uplink-mbe-modal-open {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
 		gap: 3px 10px;
+	}
+}
+
+@media (max-width: 782px) {
+	body.media_page_etch-collections #wpwrap,
+	body.media_page_etch-collections #wpcontent,
+	body.media_page_etch-collections #wpbody,
+	body.media_page_etch-collections #wpbody-content {
+		height: auto;
+		min-height: 100%;
+		overflow: visible;
+	}
+
+	.uplink-mbe-native-wrap {
+		height: auto;
+		min-height: calc(100dvh - 46px);
+		overflow: visible;
+	}
+
+	.uplink-mbe-native-shell {
+		flex: none;
+		height: auto;
+		min-height: 70vh;
+		grid-template-rows: auto minmax(480px, 70vh);
+	}
+
+	.uplink-mbe-native-sidebar {
+		max-height: 32vh;
+	}
+
+	.uplink-mbe-native-content {
+		min-height: 480px;
+	}
+
+	.uplink-mbe-media-scroll {
+		min-height: 360px;
 	}
 }
 
@@ -1726,8 +1879,12 @@ body.uplink-mbe-modal-open {
 	}
 
 	.uplink-mbe-grid-size-control {
-		grid-row: auto;
+		grid-row: 3;
 		max-width: none;
+	}
+
+	.uplink-mbe-native-heading-actions {
+		grid-row: 2;
 	}
 
 	.uplink-mbe-native-heading-actions,

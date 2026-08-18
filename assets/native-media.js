@@ -107,6 +107,7 @@
 		date: '',
 		view: 'grid',
 		collections: [],
+		collapsedCollections: new Set(),
 		months: [],
 		extensions: [],
 		media: [],
@@ -537,9 +538,13 @@
 			button.setAttribute( 'aria-current', 'page' );
 		}
 
-		const iconElement = createElement( 'span', `dashicons dashicons-${ icon }` );
-		iconElement.setAttribute( 'aria-hidden', 'true' );
-		button.append( iconElement, createElement( 'span', 'uplink-mbe-collection-name', label ), createElement( 'span', 'uplink-mbe-collection-count', String( count ) ) );
+		button.classList.toggle( 'has-icon', Boolean( icon ) );
+		if ( icon ) {
+			const iconElement = createElement( 'span', `dashicons dashicons-${ icon }` );
+			iconElement.setAttribute( 'aria-hidden', 'true' );
+			button.append( iconElement );
+		}
+		button.append( createElement( 'span', 'uplink-mbe-collection-name', label ), createElement( 'span', 'uplink-mbe-collection-count', String( count ) ) );
 		button.addEventListener( 'click', () => selectFilter( filter, collection ) );
 		return button;
 	}
@@ -575,15 +580,20 @@
 		elements.tree.append( special );
 
 		const list = createElement( 'ul', 'uplink-mbe-collection-list' );
-		state.collections.filter( ( item ) => 0 === item.parent ).forEach( ( collection ) => {
+		state.collections.filter( ( item ) => 0 === Number( item.parent ) ).forEach( ( collection ) => {
+			const collectionId = Number( collection.id );
+			const children = state.collections.filter( ( child ) => Number( child.parent ) === collectionId );
+			const isCollapsed = state.collapsedCollections.has( collectionId );
 			const item = createElement( 'li', 'uplink-mbe-collection-item' );
-			item.append( collectionRow( collection ) );
-			const children = state.collections.filter( ( child ) => child.parent === collection.id );
+			item.classList.toggle( 'is-collapsed', isCollapsed );
+			item.append( collectionRow( collection, children.length > 0 ) );
 			if ( children.length ) {
 				const childList = createElement( 'ul', 'uplink-mbe-subcollection-list' );
+				childList.id = `uplink-mbe-subcollections-${ collectionId }`;
+				childList.hidden = isCollapsed;
 				children.forEach( ( child ) => {
 					const childItem = createElement( 'li', 'uplink-mbe-collection-item' );
-					childItem.append( collectionRow( child ) );
+					childItem.append( collectionRow( child, false ) );
 					childList.append( childItem );
 				} );
 				item.append( childList );
@@ -593,9 +603,40 @@
 		elements.tree.append( list );
 	}
 
-	function collectionRow( collection ) {
+	function collectionRow( collection, hasChildren = false ) {
 		const row = createElement( 'div', 'uplink-mbe-collection-row' );
-		const filter = makeFilterButton( collection.name, collection.count, 'collection', collection.id, collection.parent ? 'category' : 'portfolio' );
+		if ( hasChildren ) {
+			const collectionId = Number( collection.id );
+			const isCollapsed = state.collapsedCollections.has( collectionId );
+			const action = isCollapsed ? config.strings.expandCollection : config.strings.collapseCollection;
+			const toggle = createElement( 'button', 'uplink-mbe-collection-toggle' );
+			toggle.type = 'button';
+			toggle.title = action;
+			toggle.setAttribute( 'aria-expanded', String( ! isCollapsed ) );
+			toggle.setAttribute( 'aria-controls', `uplink-mbe-subcollections-${ collectionId }` );
+			toggle.setAttribute( 'aria-label', `${ action }: ${ collection.name }` );
+			const icon = createElement( 'span', 'dashicons dashicons-arrow-down-alt2' );
+			icon.setAttribute( 'aria-hidden', 'true' );
+			toggle.append( icon );
+			toggle.addEventListener( 'click', ( event ) => {
+				event.preventDefault();
+				event.stopPropagation();
+				if ( isCollapsed ) {
+					state.collapsedCollections.delete( collectionId );
+				} else {
+					state.collapsedCollections.add( collectionId );
+				}
+				renderTree();
+			} );
+			row.append( toggle );
+		}
+		const filter = makeFilterButton(
+			collection.name,
+			collection.count,
+			'collection',
+			collection.id,
+			hasChildren ? null : ( collection.parent ? 'category' : 'portfolio' )
+		);
 		addDropTarget( filter, collection.id );
 		row.append( filter );
 

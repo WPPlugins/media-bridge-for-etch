@@ -60,7 +60,9 @@ final class Collection_Gallery {
 				'zoomOut'         => __( 'Zoom out', 'media-bridge-for-etch' ),
 				'zoomReset'       => __( 'Reset zoom', 'media-bridge-for-etch' ),
 				'thumbnailsLabel' => __( 'Gallery thumbnails', 'media-bridge-for-etch' ),
+				/* translators: 1: Current image number. 2: Total number of images. */
 				'showImage'       => __( 'Show image %1$d of %2$d', 'media-bridge-for-etch' ),
+				/* translators: 1: Current image number. 2: Total number of images. 3: Optional image title or caption status. */
 				'imageStatus'     => __( 'Image %1$d of %2$d%3$s', 'media-bridge-for-etch' ),
 			)
 		);
@@ -390,10 +392,11 @@ final class Collection_Gallery {
 				$lightbox_image = wp_get_attachment_image_src( $attachment_id, $attributes['lightboxSizeSlug'] );
 				$figure .= sprintf(
 					'<button type="button" class="uplink-mbe-custom-lightbox-trigger" data-uplink-mbe-src="%1$s" data-uplink-mbe-title="%2$s" data-uplink-mbe-caption="%3$s" aria-label="%4$s">%5$s</button>',
-					esc_url( $lightbox_image ? $lightbox_image[0] : wp_get_attachment_url( $attachment_id ) ),
-					esc_attr( $attachment_title ),
-					esc_attr( wp_strip_all_tags( $attachment_caption ) ),
-					esc_attr( sprintf( __( 'Open %s in gallery lightbox', 'media-bridge-for-etch' ), $attachment_title ) ),
+						esc_url( $lightbox_image ? $lightbox_image[0] : wp_get_attachment_url( $attachment_id ) ),
+						esc_attr( $attachment_title ),
+						esc_attr( wp_strip_all_tags( $attachment_caption ) ),
+						/* translators: %s: Attachment title. */
+						esc_attr( sprintf( __( 'Open %s in gallery lightbox', 'media-bridge-for-etch' ), $attachment_title ) ),
 					$image
 				);
 			} else {
