@@ -20,6 +20,7 @@
 		searchForm: document.getElementById( 'uplink-mbe-media-search' ),
 		searchInput: document.getElementById( 'uplink-mbe-search-input' ),
 		typeFilter: document.getElementById( 'uplink-mbe-type-filter' ),
+		extensionFilter: document.getElementById( 'uplink-mbe-extension-filter' ),
 		dateFilter: document.getElementById( 'uplink-mbe-date-filter' ),
 		clearFilters: document.getElementById( 'uplink-mbe-clear-filters' ),
 		listView: document.getElementById( 'uplink-mbe-list-view' ),
@@ -35,6 +36,13 @@
 		upload: document.getElementById( 'uplink-mbe-upload-media' ),
 		newCollection: document.getElementById( 'uplink-mbe-new-collection' ),
 		manageCollections: document.getElementById( 'uplink-mbe-manage-collections' ),
+		createGallery: document.getElementById( 'uplink-mbe-create-gallery' ),
+		galleryModal: document.getElementById( 'uplink-mbe-gallery-generator-modal' ),
+		galleryCollection: document.getElementById( 'uplink-mbe-gallery-collection' ),
+		galleryPreview: document.getElementById( 'uplink-mbe-gallery-generator-preview' ),
+		galleryShortcode: document.getElementById( 'uplink-mbe-gallery-shortcode' ),
+		galleryCopy: document.getElementById( 'uplink-mbe-gallery-copy' ),
+		galleryCopyStatus: document.getElementById( 'uplink-mbe-gallery-copy-status' ),
 		modal: document.getElementById( 'uplink-mbe-collection-modal' ),
 		modalTitle: document.getElementById( 'uplink-mbe-modal-title' ),
 		collectionForm: document.getElementById( 'uplink-mbe-collection-form' ),
@@ -82,6 +90,12 @@
 	let usageGeneration = 0;
 	let childDeleteResolve = null;
 	let childDeleteTrigger = null;
+	let galleryTrigger = null;
+	let galleryAutoOpened = false;
+	let galleryMedia = [];
+	let galleryCollectionLoaded = 0;
+	let galleryLoadGeneration = 0;
+	let galleryLoading = false;
 
 	const state = {
 		filter: 'all',
@@ -89,10 +103,12 @@
 		page: 1,
 		search: '',
 		type: '',
+		extension: '',
 		date: '',
 		view: 'grid',
 		collections: [],
 		months: [],
+		extensions: [],
 		media: [],
 		counts: { all: 0, uncategorized: 0 },
 		pagination: { page: 1, pages: 1, total: 0 },
@@ -209,6 +225,7 @@
 				page: state.page,
 				search: state.search,
 				type: state.type,
+				extension: state.extension,
 				date: state.date,
 			} );
 			if ( generation !== loadGeneration ) {
@@ -237,6 +254,7 @@
 		}
 		state.counts = data.counts || state.counts;
 		state.months = data.months || state.months;
+		state.extensions = data.extensions || state.extensions;
 		state.pagination = data.pagination || state.pagination;
 		state.page = state.pagination.page || state.page;
 	}
@@ -248,6 +266,226 @@
 		renderGrid();
 		renderPagination();
 		updateSelectionTools();
+		if ( elements.createGallery ) {
+			elements.createGallery.disabled = ! ( 'collection' === state.filter && state.collection );
+		}
+		if ( elements.galleryModal && ! elements.galleryModal.hidden ) {
+			renderGalleryGenerator();
+		}
+		if ( config.openGalleryGenerator && ! galleryAutoOpened ) {
+			galleryAutoOpened = true;
+			openGalleryGenerator( elements.createGallery );
+		}
+	}
+
+	const galleryControlIds = [
+		'layout', 'columns', 'gap', 'limit', 'ratio', 'size', 'crop', 'children', 'random',
+		'title', 'caption', 'text-position', 'text-align', 'lightbox', 'strip', 'info',
+		'lightbox-title', 'lightbox-caption', 'lightbox-thumbnails', 'fullscreen', 'zoom',
+		'title-size', 'caption-size', 'background-opacity', 'text-background', 'title-color', 'caption-color',
+		'lightbox-size', 'lightbox-font', 'lightbox-title-size', 'lightbox-caption-size',
+		'lightbox-title-weight', 'lightbox-caption-weight', 'lightbox-background', 'lightbox-panel',
+		'lightbox-title-color', 'lightbox-caption-color',
+	];
+
+	function galleryControl( name ) {
+		return document.getElementById( `uplink-mbe-gallery-${ name }` );
+	}
+
+	function galleryValue( name ) {
+		const control = galleryControl( name );
+		return 'checkbox' === control?.type ? control.checked : control?.value;
+	}
+
+	function populateGalleryCollections() {
+		const selected = Number( elements.galleryCollection.value ) || ( 'collection' === state.filter ? state.collection : 0 );
+		elements.galleryCollection.replaceChildren();
+		const placeholder = createElement( 'option', '', config.strings.chooseCollection );
+		placeholder.value = '';
+		elements.galleryCollection.append( placeholder );
+		state.collections.forEach( ( collection ) => {
+			const option = createElement( 'option', '', `${ collection.parent ? '— ' : '' }${ collection.name }` );
+			option.value = String( collection.id );
+			elements.galleryCollection.append( option );
+		} );
+		elements.galleryCollection.value = selected ? String( selected ) : '';
+	}
+
+	function galleryShortcode() {
+		const collection = Number( elements.galleryCollection.value );
+		if ( ! collection ) {
+			return '';
+		}
+		const attributes = [ `collection="${ collection }"` ];
+		const defaults = {
+			layout: 'grid', columns: '3', gap: '8', limit: '24', ratio: '1/1', size: 'large',
+			crop: true, children: false, random: false, title: false, caption: false,
+			'text-position': 'bottom', 'text-align': 'center', lightbox: 'custom', strip: 'horizontal',
+			info: 'bottom', 'lightbox-title': true, 'lightbox-caption': true,
+			'lightbox-thumbnails': true, fullscreen: true, zoom: true,
+			'title-size': '16', 'caption-size': '14', 'background-opacity': '72',
+			'text-background': '#000000', 'title-color': '#ffffff', 'caption-color': '#ffffff',
+			'lightbox-size': 'full', 'lightbox-font': 'inherit', 'lightbox-title-size': '20',
+			'lightbox-caption-size': '15', 'lightbox-title-weight': '700', 'lightbox-caption-weight': '400',
+			'lightbox-background': '#111315', 'lightbox-panel': '#1d2125',
+			'lightbox-title-color': '#ffffff', 'lightbox-caption-color': '#d9dde1',
+		};
+		const names = {
+			ratio: 'aspect_ratio', children: 'include_children', title: 'show_title', caption: 'captions',
+			'text-position': 'text_position', 'text-align': 'text_align', strip: 'lightbox_thumbnail_position',
+			info: 'lightbox_info_position', 'lightbox-title': 'lightbox_title',
+			'lightbox-caption': 'lightbox_caption', 'lightbox-thumbnails': 'lightbox_thumbnails',
+			fullscreen: 'lightbox_fullscreen', zoom: 'lightbox_zoom',
+			'title-size': 'title_size', 'caption-size': 'caption_size', 'background-opacity': 'background_opacity',
+			'text-background': 'text_background', 'title-color': 'title_color', 'caption-color': 'caption_color',
+			'lightbox-size': 'lightbox_size', 'lightbox-font': 'lightbox_font',
+			'lightbox-title-size': 'lightbox_title_size', 'lightbox-caption-size': 'lightbox_caption_size',
+			'lightbox-title-weight': 'lightbox_title_weight', 'lightbox-caption-weight': 'lightbox_caption_weight',
+			'lightbox-background': 'lightbox_background', 'lightbox-panel': 'lightbox_panel',
+			'lightbox-title-color': 'lightbox_title_color', 'lightbox-caption-color': 'lightbox_caption_color',
+		};
+		Object.keys( defaults ).forEach( ( key ) => {
+			const value = galleryValue( key );
+			if ( value !== defaults[ key ] ) {
+				attributes.push( `${ names[ key ] || key }="${ 'boolean' === typeof value ? String( value ) : value }"` );
+			}
+		} );
+		return `[etch_collection_gallery ${ attributes.join( ' ' ) }]`;
+	}
+
+	function colorWithOpacity( hex, opacity ) {
+		const value = String( hex ).replace( '#', '' );
+		const number = Number.parseInt( value, 16 );
+		return `rgba(${ ( number >> 16 ) & 255 }, ${ ( number >> 8 ) & 255 }, ${ number & 255 }, ${ opacity })`;
+	}
+
+	function renderGalleryGenerator() {
+		populateGalleryCollections();
+		const shortcode = galleryShortcode();
+		elements.galleryShortcode.value = shortcode;
+		elements.galleryCopy.disabled = ! shortcode;
+		elements.galleryPreview.replaceChildren();
+		const collection = Number( elements.galleryCollection.value );
+		if ( ! collection ) {
+			elements.galleryPreview.append( createElement( 'p', 'uplink-mbe-gallery-generator-empty', config.strings.galleryChoose ) );
+			return;
+		}
+		if ( galleryLoading ) {
+			elements.galleryPreview.append( createElement( 'p', 'uplink-mbe-gallery-generator-empty', config.strings.loading ) );
+			return;
+		}
+		const images = galleryCollectionLoaded === collection ? galleryMedia.slice( 0, 8 ) : [];
+		if ( ! images.length ) {
+			elements.galleryPreview.append( createElement( 'p', 'uplink-mbe-gallery-generator-empty', config.strings.empty ) );
+			return;
+		}
+		const originalRatioClass = 'auto' === galleryValue( 'ratio' ) ? ' has-original-aspect-ratio' : '';
+		const previewGrid = createElement( 'div', `uplink-mbe-gallery-generator-grid is-${ galleryValue( 'layout' ) } columns-${ galleryValue( 'columns' ) }${ originalRatioClass }` );
+		previewGrid.style.setProperty( '--generator-columns', String( galleryValue( 'columns' ) ) );
+		previewGrid.style.setProperty( '--generator-gap', `${ galleryValue( 'gap' ) }px` );
+		previewGrid.style.setProperty( '--generator-ratio', String( galleryValue( 'ratio' ) ).replace( '/', ' / ' ) );
+		previewGrid.style.setProperty( '--generator-title-size', `${ galleryValue( 'title-size' ) }px` );
+		previewGrid.style.setProperty( '--generator-caption-size', `${ galleryValue( 'caption-size' ) }px` );
+		previewGrid.style.setProperty( '--generator-title-color', galleryValue( 'title-color' ) );
+		previewGrid.style.setProperty( '--generator-caption-color', galleryValue( 'caption-color' ) );
+		previewGrid.style.setProperty( '--generator-text-overlay', colorWithOpacity( galleryValue( 'text-background' ), Number( galleryValue( 'background-opacity' ) ) / 100 ) );
+		images.forEach( ( media ) => {
+			const figure = createElement( 'figure', '' );
+			const image = document.createElement( 'img' );
+			image.src = media.thumbnail;
+			image.alt = media.alt || '';
+			image.style.objectFit = 'auto' === galleryValue( 'ratio' ) ? 'contain' : ( galleryValue( 'crop' ) ? 'cover' : 'contain' );
+			figure.append( image );
+			if ( galleryValue( 'title' ) || galleryValue( 'caption' ) ) {
+				const text = createElement( 'figcaption', `is-position-${ galleryValue( 'text-position' ) } is-align-${ galleryValue( 'text-align' ) }` );
+				if ( galleryValue( 'title' ) ) text.append( createElement( 'strong', '', media.title ) );
+				if ( galleryValue( 'caption' ) ) text.append( createElement( 'span', '', media.caption || media.filename ) );
+				figure.append( text );
+			}
+			previewGrid.append( figure );
+		} );
+		elements.galleryPreview.append( previewGrid );
+	}
+
+	async function loadGalleryGeneratorCollection( collection ) {
+		const generation = ++galleryLoadGeneration;
+		galleryLoading = Boolean( collection );
+		galleryCollectionLoaded = 0;
+		galleryMedia = [];
+		renderGalleryGenerator();
+		if ( ! collection ) {
+			galleryLoading = false;
+			return;
+		}
+
+		try {
+			const data = await request( 'uplink_mbe_native_state', {
+				filter: 'collection',
+				collection,
+				page: 1,
+				search: '',
+				type: 'image',
+				extension: '',
+				date: '',
+			} );
+			if ( generation !== galleryLoadGeneration || collection !== Number( elements.galleryCollection.value ) ) {
+				return;
+			}
+			galleryMedia = ( data.media || [] ).filter( ( item ) => item.isImage );
+			galleryCollectionLoaded = collection;
+		} catch ( error ) {
+			if ( generation !== galleryLoadGeneration ) {
+				return;
+			}
+			galleryCollectionLoaded = collection;
+			galleryMedia = [];
+			elements.galleryPreview.replaceChildren( createElement( 'p', 'uplink-mbe-gallery-generator-empty', error.message ) );
+			return;
+		} finally {
+			if ( generation === galleryLoadGeneration ) {
+				galleryLoading = false;
+			}
+		}
+		renderGalleryGenerator();
+	}
+
+	function openGalleryGenerator( trigger ) {
+		galleryTrigger = trigger || document.activeElement;
+		populateGalleryCollections();
+		// Opening the generator from the Media Manager should always start with
+		// the collection currently selected in the manager, not the collection
+		// retained from the previous generator session.
+		if ( 'collection' === state.filter && state.collection ) {
+			elements.galleryCollection.value = String( state.collection );
+		}
+		elements.galleryModal.hidden = false;
+		const collection = Number( elements.galleryCollection.value );
+		if ( collection && 'collection' === state.filter && state.collection === collection ) {
+			galleryMedia = state.media.filter( ( item ) => item.isImage );
+			galleryCollectionLoaded = collection;
+			galleryLoading = false;
+			renderGalleryGenerator();
+		} else {
+			loadGalleryGeneratorCollection( collection );
+		}
+		elements.galleryCollection.focus();
+	}
+
+	function closeGalleryGenerator() {
+		elements.galleryModal.hidden = true;
+		elements.galleryCopyStatus.textContent = '';
+		galleryTrigger?.focus?.();
+	}
+
+	async function copyGalleryShortcode() {
+		if ( ! elements.galleryShortcode.value ) return;
+		try {
+			await navigator.clipboard.writeText( elements.galleryShortcode.value );
+		} catch ( error ) {
+			elements.galleryShortcode.select();
+			document.execCommand( 'copy' );
+		}
+		elements.galleryCopyStatus.textContent = config.strings.shortcodeCopied;
 	}
 
 	function renderLibraryControls() {
@@ -260,6 +498,18 @@
 		elements.gridSize.closest( '.uplink-mbe-grid-size-control' )?.classList.toggle( 'is-disabled', 'list' === state.view );
 		elements.typeFilter.value = state.type;
 
+		const selectedExtension = state.extension;
+		elements.extensionFilter.replaceChildren();
+		const allExtensions = createElement( 'option', '', elements.extensionFilter.dataset.allExtensions || 'All extensions' );
+		allExtensions.value = '';
+		elements.extensionFilter.append( allExtensions );
+		state.extensions.forEach( ( extension ) => {
+			const option = createElement( 'option', '', extension.label );
+			option.value = extension.value;
+			elements.extensionFilter.append( option );
+		} );
+		elements.extensionFilter.value = selectedExtension;
+
 		const selectedDate = state.date;
 		elements.dateFilter.replaceChildren();
 		const allDates = createElement( 'option', '', elements.dateFilter.dataset.allDates || 'All dates' );
@@ -271,8 +521,10 @@
 			elements.dateFilter.append( option );
 		} );
 		elements.dateFilter.value = selectedDate;
-		elements.clearFilters.disabled = ! state.type && ! state.date;
-		elements.clearFilters.classList.toggle( 'is-active', Boolean( state.type || state.date ) );
+		elements.searchInput.value = state.search;
+		const hasActiveFilters = Boolean( state.type || state.extension || state.date || state.search );
+		elements.clearFilters.disabled = ! hasActiveFilters;
+		elements.clearFilters.classList.toggle( 'is-active', hasActiveFilters );
 	}
 
 	function makeFilterButton( label, count, filter, collection = 0, icon = 'portfolio' ) {
@@ -642,6 +894,7 @@
 				page: state.pagination.page + 1,
 				search: state.search,
 				type: state.type,
+				extension: state.extension,
 				date: state.date,
 			} );
 			if ( generation !== loadGeneration ) {
@@ -1008,6 +1261,7 @@
 				page: targetPage,
 				search: state.search,
 				type: state.type,
+				extension: state.extension,
 				date: state.date,
 			} );
 			const previousLength = state.media.length;
@@ -1136,6 +1390,11 @@
 		state.page = 1;
 		loadState();
 	} );
+	elements.extensionFilter.addEventListener( 'change', () => {
+		state.extension = elements.extensionFilter.value;
+		state.page = 1;
+		loadState();
+	} );
 	elements.dateFilter.addEventListener( 'change', () => {
 		state.date = elements.dateFilter.value;
 		state.page = 1;
@@ -1143,7 +1402,10 @@
 	} );
 	elements.clearFilters.addEventListener( 'click', () => {
 		state.type = '';
+		state.extension = '';
 		state.date = '';
+		state.search = '';
+		elements.searchInput.value = '';
 		state.page = 1;
 		loadState();
 	} );
@@ -1184,6 +1446,19 @@
 	if ( elements.manageCollections ) {
 		elements.manageCollections.addEventListener( 'click', openCollectionManager );
 	}
+	if ( elements.createGallery ) {
+		elements.createGallery.addEventListener( 'click', () => openGalleryGenerator( elements.createGallery ) );
+	}
+	elements.galleryCollection?.addEventListener( 'change', async () => {
+		const collection = Number( elements.galleryCollection.value );
+		await loadGalleryGeneratorCollection( collection );
+	} );
+	galleryControlIds.forEach( ( name ) => {
+		const control = galleryControl( name );
+		control?.addEventListener( 'input', renderGalleryGenerator );
+		control?.addEventListener( 'change', renderGalleryGenerator );
+	} );
+	elements.galleryCopy?.addEventListener( 'click', copyGalleryShortcode );
 	elements.bulkCreateCollections?.addEventListener( 'click', createCollections );
 	elements.bulkDeleteCollections?.addEventListener( 'click', deleteCollections );
 	elements.selectAllCollections?.addEventListener( 'change', () => {
@@ -1209,6 +1484,7 @@
 	elements.attachmentModal.querySelectorAll( '[data-attachment-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeAttachmentModal ) );
 	elements.collectionManagerModal?.querySelectorAll( '[data-collection-manager-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeCollectionManager ) );
 	elements.childDeleteModal?.querySelectorAll( '[data-child-delete-action]' ).forEach( ( button ) => button.addEventListener( 'click', () => closeChildDeleteModal( button.dataset.childDeleteAction ) ) );
+	elements.galleryModal?.querySelectorAll( '[data-gallery-generator-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeGalleryGenerator ) );
 	document.addEventListener( 'keydown', ( event ) => {
 		if ( 'Escape' === event.key && ! elements.infoPopup.hidden ) {
 			closeInfoPopup( true );
@@ -1221,7 +1497,9 @@
 			return;
 		}
 		if ( 'Escape' === event.key ) {
-			if ( elements.childDeleteModal && ! elements.childDeleteModal.hidden ) {
+			if ( elements.galleryModal && ! elements.galleryModal.hidden ) {
+				closeGalleryGenerator();
+			} else if ( elements.childDeleteModal && ! elements.childDeleteModal.hidden ) {
 				closeChildDeleteModal();
 			} else if ( ! elements.attachmentModal.hidden ) {
 				closeAttachmentModal();

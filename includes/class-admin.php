@@ -130,13 +130,23 @@ final class Admin {
 		$ext_ok    = $native || $external->is_available();
 		$connected = $etch_ok && ( $native || ( $settings['enabled'] && $ext_ok ) );
 		$logs      = Logger::all();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Selects display-only admin content.
+		$active_tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'settings';
+		if ( ! in_array( $active_tab, array( 'settings', 'gallery' ), true ) ) {
+			$active_tab = 'settings';
+		}
 		?>
 		<div class="wrap uplink-mbe-wrap">
 			<h1><?php esc_html_e( 'Media Bridge for Etch', 'media-bridge-for-etch' ); ?></h1>
 			<p class="uplink-mbe-intro"><?php esc_html_e( 'Manage Etch Collections directly in WordPress, or synchronize them with a supported media folder plugin.', 'media-bridge-for-etch' ); ?></p>
 
 			<?php $this->notices(); ?>
+			<nav class="nav-tab-wrapper uplink-mbe-tabs" aria-label="<?php esc_attr_e( 'Media Bridge sections', 'media-bridge-for-etch' ); ?>">
+				<a class="nav-tab <?php echo 'settings' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'settings', $this->page_url() ) ); ?>" <?php echo 'settings' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Settings', 'media-bridge-for-etch' ); ?></a>
+				<a class="nav-tab <?php echo 'gallery' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'gallery', $this->page_url() ) ); ?>" <?php echo 'gallery' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Gallery & shortcode', 'media-bridge-for-etch' ); ?></a>
+			</nav>
 
+			<?php if ( 'settings' === $active_tab ) : ?>
 			<div class="uplink-mbe-grid">
 				<section class="uplink-mbe-card uplink-mbe-status-card">
 					<div>
@@ -275,6 +285,87 @@ final class Admin {
 				</tbody></table><?php endif; ?>
 			</section>
 			<?php endif; ?>
+			<?php else : ?>
+				<?php $this->render_gallery_docs( $native ); ?>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	private function render_gallery_docs( bool $show_generator = false ): void {
+		$basic_attributes = array(
+			array( 'collection', __( 'Required', 'media-bridge-for-etch' ), __( 'Collection ID or slug used as the gallery source.', 'media-bridge-for-etch' ) ),
+			array( 'include_children', 'false', __( 'Include images assigned to child collections.', 'media-bridge-for-etch' ) ),
+			array( 'layout', 'grid', __( 'grid, tiled, circles, square, or columns.', 'media-bridge-for-etch' ) ),
+			array( 'columns', '3', __( 'Number of gallery columns from 1 through 8.', 'media-bridge-for-etch' ) ),
+			array( 'size', 'large', __( 'Registered WordPress image size used for thumbnails.', 'media-bridge-for-etch' ) ),
+			array( 'crop', 'true', __( 'Crop thumbnails to the selected aspect ratio.', 'media-bridge-for-etch' ) ),
+			array( 'aspect_ratio', '1/1', __( 'auto, 1/1, 4/3, 3/2, 16/9, or 3/4.', 'media-bridge-for-etch' ) ),
+			array( 'random', 'false', __( 'Randomize the displayed image order.', 'media-bridge-for-etch' ) ),
+			array( 'show_title', 'false', __( 'Show attachment titles on gallery thumbnails.', 'media-bridge-for-etch' ) ),
+			array( 'captions', 'false', __( 'Show attachment captions on gallery thumbnails.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox', 'custom', __( 'custom, native, or none. Images are never linked directly.', 'media-bridge-for-etch' ) ),
+			array( 'limit', '24', __( 'Maximum number of images to display, up to 100.', 'media-bridge-for-etch' ) ),
+			array( 'gap', '8', __( 'Space between thumbnails in pixels.', 'media-bridge-for-etch' ) ),
+		);
+		$lightbox_attributes = array(
+			array( 'lightbox_title', 'true', __( 'Show the attachment title in the custom lightbox.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_caption', 'true', __( 'Show the attachment caption in the custom lightbox.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_thumbnails', 'true', __( 'Show the lightbox thumbnail strip.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_thumbnail_position', 'horizontal', __( 'horizontal or vertical.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_info_position', 'bottom', __( 'Place the title and caption above or below the image.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_fullscreen', 'true', __( 'Show the fullscreen control.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_zoom', 'true', __( 'Show the zoom controls.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_size', 'full', __( 'Registered WordPress image size used in the lightbox.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_background', '#111315', __( 'Lightbox backdrop color.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_panel', '#1d2125', __( 'Title and caption panel color.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_title_color', '#ffffff', __( 'Lightbox title color.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_caption_color', '#d9dde1', __( 'Lightbox caption color.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_font', 'inherit', __( 'inherit, system, serif, or mono.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_title_size', '20', __( 'Lightbox title size in pixels.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_caption_size', '15', __( 'Lightbox caption size in pixels.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_title_weight', '700', __( 'Title weight from 300 through 900.', 'media-bridge-for-etch' ) ),
+			array( 'lightbox_caption_weight', '400', __( 'Caption weight from 300 through 900.', 'media-bridge-for-etch' ) ),
+		);
+		?>
+		<section class="uplink-mbe-card uplink-mbe-docs">
+			<h2><?php esc_html_e( 'Collection Gallery', 'media-bridge-for-etch' ); ?></h2>
+			<p><?php esc_html_e( 'Build a gallery from a collection folder. New images added to the collection are reflected automatically.', 'media-bridge-for-etch' ); ?></p>
+			<?php if ( $show_generator ) : ?>
+				<div class="uplink-mbe-docs-generator">
+					<div><h3><?php esc_html_e( 'Shortcode generator', 'media-bridge-for-etch' ); ?></h3><p><?php esc_html_e( 'Build and preview a gallery in the media manager, then copy its ready-to-use shortcode.', 'media-bridge-for-etch' ); ?></p></div>
+					<a class="button button-primary" href="<?php echo esc_url( add_query_arg( 'mbe_gallery_generator', '1', admin_url( 'upload.php?page=etch-collections' ) ) ); ?>"><?php esc_html_e( 'Open shortcode generator', 'media-bridge-for-etch' ); ?></a>
+				</div>
+			<?php endif; ?>
+			<h3><?php esc_html_e( 'Block editor', 'media-bridge-for-etch' ); ?></h3>
+			<p><?php esc_html_e( 'Add the Collection Gallery block, choose a collection, and use the block sidebar to control the grid, titles, captions, and accessible custom lightbox.', 'media-bridge-for-etch' ); ?></p>
+			<h3><?php esc_html_e( 'Shortcode', 'media-bridge-for-etch' ); ?></h3>
+			<p><?php esc_html_e( 'Use the shortcode when a block is unavailable or when the gallery must be inserted by a template or page builder.', 'media-bridge-for-etch' ); ?></p>
+			<div class="uplink-mbe-docs-callout">
+				<h3><?php esc_html_e( 'Quick start', 'media-bridge-for-etch' ); ?></h3>
+				<p><code>[etch_collection_gallery collection="your-collection-slug"]</code></p>
+				<p><?php esc_html_e( 'Replace the example slug with a collection slug or numeric collection ID.', 'media-bridge-for-etch' ); ?></p>
+			</div>
+			<h3><?php esc_html_e( 'Gallery attributes', 'media-bridge-for-etch' ); ?></h3>
+			<?php $this->shortcode_table( $basic_attributes ); ?>
+			<h3><?php esc_html_e( 'Custom lightbox attributes', 'media-bridge-for-etch' ); ?></h3>
+			<p><?php esc_html_e( 'These attributes apply when lightbox="custom".', 'media-bridge-for-etch' ); ?></p>
+			<?php $this->shortcode_table( $lightbox_attributes ); ?>
+			<div class="uplink-mbe-docs-callout">
+				<h3><?php esc_html_e( 'Complete example', 'media-bridge-for-etch' ); ?></h3>
+				<code>[etch_collection_gallery collection="portfolio" layout="tiled" columns="4" crop="true" lightbox="custom" lightbox_thumbnails="true" lightbox_thumbnail_position="horizontal" lightbox_info_position="bottom"]</code>
+			</div>
+		</section>
+		<?php
+	}
+
+	private function shortcode_table( array $rows ): void {
+		?>
+		<div class="uplink-mbe-docs-table-wrap">
+			<table class="widefat striped uplink-mbe-docs-table">
+				<thead><tr><th scope="col"><?php esc_html_e( 'Attribute', 'media-bridge-for-etch' ); ?></th><th scope="col"><?php esc_html_e( 'Default', 'media-bridge-for-etch' ); ?></th><th scope="col"><?php esc_html_e( 'Description', 'media-bridge-for-etch' ); ?></th></tr></thead>
+				<tbody><?php foreach ( $rows as $row ) : ?><tr><th scope="row"><code><?php echo esc_html( $row[0] ); ?></code></th><td><code><?php echo esc_html( $row[1] ); ?></code></td><td><?php echo esc_html( $row[2] ); ?></td></tr><?php endforeach; ?></tbody>
+			</table>
 		</div>
 		<?php
 	}

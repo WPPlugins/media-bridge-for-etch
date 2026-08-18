@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -70,6 +70,22 @@ Etch supports two collection levels. Top-level folders, second-level folders, an
 
 For rollback, restore the site backup for a complete restoration of provider-specific data. Alternatively, reinstall or reactivate the provider, select it under Media > Media Bridge, and reconcile from Etch; this can rebuild the supported two-level folder structure and assignments, but it cannot reconstruct provider-only deeper hierarchy or settings that the provider removed during uninstall.
 
+== Collection galleries ==
+
+The Collection Gallery block displays a live gallery fed by an Etch collection. Adding or removing an image from the selected collection updates the rendered gallery without editing the page. Block controls include standard grid, tiled mosaic, circular grid, square tiles, and tiled columns; one to eight columns; image resolution; cropping and aspect ratio; spacing; random order; child collections; and an image limit.
+
+Image behavior can use the custom gallery lightbox, the native WordPress lightbox, or no interaction. The custom lightbox includes optional titles and captions, a horizontal or vertical thumbnail strip, separate lightbox image resolution, fullscreen and zoom controls, customizable colors and font sizes, and information above or below the image. It supports Escape, arrow, Home, End, Tab, Shift+Tab, plus/minus, and zero keyboard controls, traps focus while open, announces slide changes, and restores focus to the originating thumbnail when closed. Images are never linked directly to a media file or attachment page.
+
+Thumbnail titles and captions are separate options and are disabled by default. When enabled, their colors, background color and opacity, font sizes, alignment, and top, center, or bottom position are customizable.
+
+The same gallery renderer is available through the `[etch_collection_gallery]` shortcode. The `collection` value can be a collection ID or slug:
+
+`[etch_collection_gallery collection="airplanes" layout="tiled" columns="4" size="large" lightbox="custom" lightbox_thumbnails="true" lightbox_thumbnail_position="horizontal" limit="24"]`
+
+The `lightbox` value accepts `custom`, `native`, or `none`. Custom-lightbox options include `lightbox_title`, `lightbox_caption`, `lightbox_thumbnails`, `lightbox_fullscreen`, `lightbox_zoom`, `lightbox_size`, `lightbox_thumbnail_position`, `lightbox_info_position`, `lightbox_background`, `lightbox_panel`, `lightbox_title_color`, `lightbox_caption_color`, `lightbox_font`, `lightbox_title_size`, `lightbox_caption_size`, `lightbox_title_weight`, and `lightbox_caption_weight`. Font values are `inherit`, `system`, `serif`, or `mono`. Thumbnail text uses `show_title`, `captions`, `title_color`, `caption_color`, `text_background`, `background_opacity`, `title_size`, `caption_size`, `text_align`, and `text_position`.
+
+Available shortcode attributes are `collection`, `include_children`, `layout`, `columns`, `size`, `crop`, `aspect_ratio`, `random`, `show_title`, `captions`, `lightbox`, `title_color`, `caption_color`, `title_size`, `caption_size`, `text_align`, `limit`, and `gap`. Layout values are `grid`, `tiled`, `circles`, `square`, or `columns`. Images can use the native WordPress lightbox or remain non-clickable; direct image and attachment links are not supported.
+
 == Access and permissions ==
 
 Media Bridge uses WordPress capabilities rather than maintaining a separate role system. Access to Media > Etch Collections and its media-selection tab requires the upload_files capability. Creating, renaming, moving, or deleting collections requires the Etch taxonomy's manage_terms capability, while assigning media requires its assign_terms capability. Editing attachment details requires edit access to that attachment, and permanent deletion requires delete access to that attachment. WordPress administrators and editors normally have all required capabilities; authors retain the limits configured by WordPress and any role-management plugin.
@@ -83,10 +99,31 @@ The WordPress Command Palette follows the same rules. Users with upload_files ca
 3. The Etch Collections tab inside the WordPress media selector for browsing organized media without leaving the editor.
 4. The Media Bridge settings for choosing an organization mode, appearance, custom manager label, pagination, and optional default Media screen.
 5. Manage multiple collections at once with comma-delimited creation and taxonomy-only deletion.
-6. Browse media in a compact list view with media type and upload-date filters.
+6. Browse media in a compact list view with media type, file-extension, and upload-date filters.
 7. Customize accessible light- and dark-mode interface colors with live contrast validation.
 
+== Upgrade Notice ==
+
+= 1.4.0 =
+
+Adds collection-powered galleries, an accessible custom lightbox, a visual shortcode generator, extension filtering, and gallery reliability fixes. Etch must remain installed and active.
+
 == Changelog ==
+
+= 1.4.0 =
+
+* Adds a file-extension filter populated from extensions present in the media library.
+* Expands Clear filters to reset media type, file extension, upload date, and search.
+* Adds a dynamic Collection Gallery block and matching shortcode fed automatically by a collection.
+* Adds a visual shortcode generator with a live gallery preview in the media manager.
+* Adds grid, columns, circles, square, and true masonry mosaic gallery layouts with optional aspect-ratio cropping.
+* Adds thumbnail title and caption controls, including position, typography, color, and background styling.
+* Adds a professional custom lightbox with full-image containment, keyboard navigation, zoom, fullscreen mode, styled title and caption content, and horizontal or vertical thumbnail strips.
+* Preserves custom block CSS classes and responsive lazy loading in gallery output.
+* Keeps child collections directly beneath their parent in gallery collection selectors.
+* Prevents the hidden native Media Library view from appearing when the collection manager is the default Media screen.
+* Makes the gallery generator refresh its selected collection regardless of how it was opened.
+* Opens the gallery generator with the collection currently selected in the Media Manager.
 
 = 1.3.0 =
 

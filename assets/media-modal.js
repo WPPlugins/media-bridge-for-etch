@@ -267,6 +267,7 @@
 	if ( ! selectPrototype.uplinkMbeCollectionsPatched ) {
 		const originalBindHandlers = selectPrototype.bindHandlers;
 		const originalBrowseRouter = selectPrototype.browseRouter;
+		const originalBrowseContent = selectPrototype.browseContent;
 
 		selectPrototype.bindHandlers = function () {
 			originalBindHandlers.apply( this, arguments );
@@ -287,10 +288,20 @@
 
 			if ( config.defaultMediaScreen ) {
 				routerView.unset( 'browse' );
-				if ( 'browse' === this.content.mode() ) {
+				if ( 'upload' !== this.content.mode() && 'uplink-mbe-collections' !== this.content.mode() ) {
 					this.content.mode( 'uplink-mbe-collections' );
 				}
 			}
+		};
+
+		selectPrototype.browseContent = function ( contentRegion ) {
+			if ( config.defaultMediaScreen ) {
+				this.$el.removeClass( 'hide-toolbar' );
+				contentRegion.view = new CollectionsView( { controller: this } );
+				return;
+			}
+
+			originalBrowseContent.apply( this, arguments );
 		};
 
 		selectPrototype.uplinkMbeCollectionsPatched = true;

@@ -64,6 +64,7 @@ final class Plugin {
 			'wicked'     => new Wicked_Provider(),
 			'happyfiles' => new HappyFiles_Provider(),
 		);
+		new Collection_Gallery( $this->providers['etch'] );
 		add_action( 'init', array( $this, 'boot' ), 100 );
 		if ( is_admin() ) {
 			add_action( 'admin_enqueue_scripts', array( $this, 'command_palette_assets' ), 20 );
