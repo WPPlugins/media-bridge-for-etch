@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.4.1
+Stable tag: 1.5.0
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -109,14 +109,26 @@ The WordPress Command Palette follows the same rules. Users with upload_files ca
 
 == Upgrade Notice ==
 
-= 1.4.1 =
+= 1.5.0 =
 
-Improves the Media Collections modal and fixes collection-aware uploads. Etch must remain installed and active.
+Adds a live, editable Collection Gallery preview inside Etch and improves the settings dialog's accessibility. Etch must remain installed and active.
 
 == Changelog ==
 
+= 1.5.0 =
+
+* Adds a server-rendered Collection Gallery preview for Etch passthrough blocks.
+* Adds focused collection, layout, image, caption, and lightbox controls inside the Etch builder.
+* Saves Etch-side gallery changes back to the original Gutenberg block representation.
+* Keeps the Etch Collection Gallery passthrough wrapper in normal document flow so parent containers grow to the gallery's rendered height.
+* Improves Etch gallery settings contrast, focus visibility, control boundaries, and touch target sizing.
+* Traps keyboard focus inside the settings dialog, makes the builder background inert, and restores focus when the dialog closes.
+* Exposes the dialog description and saving state to assistive technology.
+
 = 1.4.1 =
 
+* Makes the gallery block and shortcode an option (on by default).
+* Fixed overlap issues in the filter bar on smaller screens.
 * Matches the Media Collections modal sidebar spacing and controls to the main media manager.
 * Applies the configured appearance colors consistently inside the Media Collections modal.
 * Refreshes the modal collection view as soon as an upload completes.

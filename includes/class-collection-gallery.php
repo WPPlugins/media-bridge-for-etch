@@ -3,6 +3,8 @@ namespace UplinkPress\MediaBridgeForEtch;
 
 use WP_Block;
 use WP_Query;
+use WP_REST_Request;
+use WP_REST_Response;
 use WP_Term;
 
 final class Collection_Gallery {
@@ -14,6 +16,8 @@ final class Collection_Gallery {
 		add_action( 'init', array( $this, 'register' ), 110 );
 		add_action( 'enqueue_block_editor_assets', array( $this, 'editor_data' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'frontend_assets' ) );
+		add_action( 'wp_enqueue_scripts', array( $this, 'etch_builder_assets' ), 120 );
+		add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
 		add_filter( 'wp_content_img_tag', array( $this, 'preserve_masonry_image_sizes' ), 20 );
 	}
 
@@ -74,6 +78,87 @@ final class Collection_Gallery {
 	}
 
 	public function editor_data(): void {
+		wp_localize_script( 'uplink-mbe-gallery-block', 'uplinkMbeGalleryBlock', $this->editor_config() );
+	}
+
+	/**
+	 * Load the Collection Gallery passthrough adapter only inside the Etch builder.
+	 */
+	public function etch_builder_assets(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only request context check.
+		if ( ! isset( $_GET['etch'] ) || 'magic' !== sanitize_key( wp_unslash( $_GET['etch'] ) ) || ! current_user_can( 'upload_files' ) ) {
+			return;
+		}
+
+		wp_enqueue_style( 'uplink-mbe-collection-gallery' );
+		wp_enqueue_style(
+			'uplink-mbe-gallery-etch-passthrough',
+			UPLINK_MBE_URL . 'assets/gallery-etch-passthrough.css',
+			array(),
+			UPLINK_MBE_VERSION
+		);
+		wp_enqueue_script(
+			'uplink-mbe-gallery-etch-passthrough',
+			UPLINK_MBE_URL . 'assets/gallery-etch-passthrough.js',
+			array(),
+			UPLINK_MBE_VERSION,
+			true
+		);
+
+		$config = $this->editor_config();
+		$config['blockName'] = 'uplinkpress/collection-gallery';
+		$config['previewUrl'] = rest_url( 'uplink-mbe/v1/gallery-preview' );
+		$config['nonce']      = wp_create_nonce( 'wp_rest' );
+		$config['strings']    = array(
+			'edit'             => __( 'Edit gallery', 'media-bridge-for-etch' ),
+			'editing'          => __( 'Collection Gallery settings', 'media-bridge-for-etch' ),
+			'apply'            => __( 'Apply and save', 'media-bridge-for-etch' ),
+			'cancel'           => __( 'Cancel', 'media-bridge-for-etch' ),
+			'loading'          => __( 'Loading gallery preview…', 'media-bridge-for-etch' ),
+			'previewError'     => __( 'The gallery preview could not be loaded.', 'media-bridge-for-etch' ),
+			'emptyPreview'     => __( 'Choose a populated collection to preview the gallery.', 'media-bridge-for-etch' ),
+			'saving'           => __( 'Saving gallery…', 'media-bridge-for-etch' ),
+			'saved'            => __( 'Gallery saved.', 'media-bridge-for-etch' ),
+			'saveError'        => __( 'The gallery changes could not be saved.', 'media-bridge-for-etch' ),
+			'advancedNotice'   => __( 'Additional lightbox and typography settings remain available in the WordPress block editor.', 'media-bridge-for-etch' ),
+		);
+		wp_localize_script( 'uplink-mbe-gallery-etch-passthrough', 'uplinkMbeEtchGallery', $config );
+	}
+
+	/**
+	 * Register the authenticated server-rendered preview used by the Etch adapter.
+	 */
+	public function register_rest_routes(): void {
+		register_rest_route(
+			'uplink-mbe/v1',
+			'/gallery-preview',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'rest_gallery_preview' ),
+				'permission_callback' => static fn(): bool => current_user_can( 'upload_files' ),
+				'args'                => array(
+					'attributes' => array(
+						'required' => true,
+						'type'     => 'object',
+					),
+				),
+			)
+		);
+	}
+
+	public function rest_gallery_preview( WP_REST_Request $request ): WP_REST_Response {
+		$attributes = $request->get_param( 'attributes' );
+		$html       = $this->render( is_array( $attributes ) ? $attributes : array(), true );
+
+		return new WP_REST_Response(
+			array(
+				'success' => true,
+				'html'    => $html,
+			)
+		);
+	}
+
+	private function editor_config(): array {
 		$collections = array();
 		$terms       = $this->etch->get_terms();
 		if ( ! is_wp_error( $terms ) ) {
@@ -98,14 +183,11 @@ final class Collection_Gallery {
 
 		$settings      = Plugin::settings();
 		$manager_label = trim( (string) ( $settings['manager_label'] ?? '' ) );
-		wp_localize_script(
-			'uplink-mbe-gallery-block',
-			'uplinkMbeGalleryBlock',
-			array(
-				'collections' => $collections,
-				'imageSizes'  => $sizes,
-				'managerLabel' => '' !== $manager_label ? $manager_label : __( 'Etch Collections', 'media-bridge-for-etch' ),
-			)
+
+		return array(
+			'collections' => $collections,
+			'imageSizes'  => $sizes,
+			'managerLabel' => '' !== $manager_label ? $manager_label : __( 'Etch Collections', 'media-bridge-for-etch' ),
 		);
 	}
 
