@@ -176,6 +176,7 @@ final class Plugin {
 			'conflict_mode'    => 'latest',
 			'sync_deletions'   => 0,
 			'native_pagination' => 0,
+			'parent_count_display' => 'direct',
 			'appearance'       => 'auto',
 			'light_accent'     => '#2271b1',
 			'dark_accent'      => '#72aee6',

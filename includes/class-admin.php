@@ -50,6 +50,10 @@ final class Admin {
 		if ( ! in_array( $appearance, array( 'auto', 'light', 'dark' ), true ) ) {
 			$appearance = 'auto';
 		}
+		$parent_count_display = sanitize_key( $input['parent_count_display'] ?? 'direct' );
+		if ( ! in_array( $parent_count_display, array( 'direct', 'cumulative', 'direct_total' ), true ) ) {
+			$parent_count_display = 'direct';
+		}
 		$manager_label = sanitize_text_field( $input['manager_label'] ?? '' );
 		if ( '' === trim( $manager_label ) ) {
 			$manager_label = 'Etch Collections';
@@ -65,6 +69,7 @@ final class Admin {
 			'conflict_mode'    => $mode,
 			'sync_deletions'   => empty( $input['sync_deletions'] ) ? 0 : 1,
 			'native_pagination' => empty( $input['native_pagination'] ) ? 0 : 1,
+			'parent_count_display' => $parent_count_display,
 			'appearance'       => $appearance,
 			'light_accent'     => $light_accent,
 			'dark_accent'      => $dark_accent,
@@ -187,6 +192,13 @@ final class Admin {
 							printf( esc_html__( 'Use numbered pagination in %s', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
 						?></span></label>
 						<p class="description"><?php esc_html_e( 'Disabled by default. When disabled, more media loads automatically while scrolling.', 'media-bridge-for-etch' ); ?></p>
+						<label for="uplink-mbe-parent-count-display"><?php esc_html_e( 'Parent collection counts', 'media-bridge-for-etch' ); ?></label>
+						<select id="uplink-mbe-parent-count-display" name="uplink_mbe_settings[parent_count_display]">
+							<option value="direct" <?php selected( $settings['parent_count_display'], 'direct' ); ?>><?php esc_html_e( 'Direct assignments only', 'media-bridge-for-etch' ); ?></option>
+							<option value="cumulative" <?php selected( $settings['parent_count_display'], 'cumulative' ); ?>><?php esc_html_e( 'Including sub-collections', 'media-bridge-for-etch' ); ?></option>
+							<option value="direct_total" <?php selected( $settings['parent_count_display'], 'direct_total' ); ?>><?php esc_html_e( 'Direct / including sub-collections', 'media-bridge-for-etch' ); ?></option>
+						</select>
+						<p class="description"><?php esc_html_e( 'Controls the number shown beside parent collections. For example, 17/23 means 17 items are assigned directly and 23 appear when the parent and its sub-collections are viewed together.', 'media-bridge-for-etch' ); ?></p>
 						<label for="uplink-mbe-appearance"><?php esc_html_e( 'Appearance', 'media-bridge-for-etch' ); ?></label>
 						<select id="uplink-mbe-appearance" name="uplink_mbe_settings[appearance]">
 							<option value="auto" <?php selected( $settings['appearance'], 'auto' ); ?>><?php esc_html_e( 'Auto — match device', 'media-bridge-for-etch' ); ?></option>

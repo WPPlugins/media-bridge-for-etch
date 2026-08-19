@@ -23,6 +23,11 @@
 		extensionFilter: document.getElementById( 'uplink-mbe-extension-filter' ),
 		dateFilter: document.getElementById( 'uplink-mbe-date-filter' ),
 		clearFilters: document.getElementById( 'uplink-mbe-clear-filters' ),
+		drawer: document.getElementById( 'uplink-mbe-library-drawer' ),
+		drawerToggle: document.getElementById( 'uplink-mbe-library-drawer-toggle' ),
+		drawerPin: document.getElementById( 'uplink-mbe-library-drawer-pin' ),
+		drawerPanel: document.getElementById( 'uplink-mbe-library-drawer-panel' ),
+		drawerSummary: document.getElementById( 'uplink-mbe-library-drawer-summary' ),
 		listView: document.getElementById( 'uplink-mbe-list-view' ),
 		gridView: document.getElementById( 'uplink-mbe-grid-view' ),
 		selectionTools: document.getElementById( 'uplink-mbe-selection-tools' ),
@@ -63,6 +68,7 @@
 		attachmentId: document.getElementById( 'uplink-mbe-attachment-id' ),
 		attachmentAlt: document.getElementById( 'uplink-mbe-attachment-alt' ),
 		attachmentDimensions: document.getElementById( 'uplink-mbe-attachment-dimensions' ),
+		attachmentDate: document.getElementById( 'uplink-mbe-attachment-date' ),
 		attachmentCollections: document.getElementById( 'uplink-mbe-attachment-collections' ),
 		attachmentUsage: document.getElementById( 'uplink-mbe-attachment-usage' ),
 		attachmentSaveAlt: document.getElementById( 'uplink-mbe-attachment-save-alt' ),
@@ -89,6 +95,7 @@
 	let selectionAnchor = -1;
 	let usageGeneration = 0;
 	let childDeleteResolve = null;
+	let previousSelectionCount = 0;
 	let childDeleteTrigger = null;
 	let galleryTrigger = null;
 	let galleryAutoOpened = false;
@@ -96,6 +103,7 @@
 	let galleryCollectionLoaded = 0;
 	let galleryLoadGeneration = 0;
 	let galleryLoading = false;
+	let drawerPinned = false;
 
 	const state = {
 		filter: 'all',
@@ -526,6 +534,54 @@
 		const hasActiveFilters = Boolean( state.type || state.extension || state.date || state.search );
 		elements.clearFilters.disabled = ! hasActiveFilters;
 		elements.clearFilters.classList.toggle( 'is-active', hasActiveFilters );
+		updateDrawerSummary();
+	}
+
+	function setDrawerOpen( open ) {
+		if ( drawerPinned && ! open ) {
+			return;
+		}
+		elements.drawer.classList.toggle( 'is-open', open );
+		elements.drawerPanel.hidden = ! open;
+		elements.drawerToggle.setAttribute( 'aria-expanded', String( open ) );
+		elements.drawerToggle.setAttribute( 'aria-label', open ? config.strings.closeDrawer : config.strings.openDrawer );
+	}
+
+	function setDrawerPinned( pinned, persist = true ) {
+		drawerPinned = Boolean( pinned );
+		elements.drawer.classList.toggle( 'is-pinned', drawerPinned );
+		elements.drawerPin.setAttribute( 'aria-pressed', String( drawerPinned ) );
+		elements.drawerPin.setAttribute( 'aria-label', drawerPinned ? config.strings.unpinDrawer : config.strings.pinDrawer );
+		elements.drawerPin.title = drawerPinned ? config.strings.unpinDrawer : config.strings.pinDrawer;
+		elements.drawerToggle.setAttribute( 'aria-disabled', String( drawerPinned ) );
+		if ( drawerPinned ) {
+			setDrawerOpen( true );
+		} else {
+			setDrawerOpen( false );
+		}
+		if ( persist ) {
+			try {
+				window.localStorage.setItem( 'uplinkMbeDrawerPinned', drawerPinned ? 'true' : 'false' );
+			} catch ( error ) {
+				// Storage can be unavailable in privacy-restricted browser sessions.
+			}
+		}
+	}
+
+	function updateDrawerSummary() {
+		const filterCount = [ state.type, state.extension, state.date ].filter( Boolean ).length;
+		const parts = [];
+		if ( filterCount ) {
+			parts.push( `${ filterCount } ${ 1 === filterCount ? config.strings.filterActive : config.strings.filtersActive }` );
+		}
+		if ( state.search ) {
+			parts.push( config.strings.searchActive );
+		}
+		if ( state.selected.size ) {
+			parts.push( `${ state.selected.size } ${ config.strings.selected }` );
+		}
+		elements.drawerSummary.textContent = parts.join( ' · ' );
+		elements.drawerSummary.hidden = ! parts.length;
 	}
 
 	function makeFilterButton( label, count, filter, collection = 0, icon = 'portfolio' ) {
@@ -538,9 +594,12 @@
 			button.setAttribute( 'aria-current', 'page' );
 		}
 
-		button.classList.toggle( 'has-icon', Boolean( icon ) );
-		if ( icon ) {
-			const iconElement = createElement( 'span', `dashicons dashicons-${ icon }` );
+		const isActive = state.filter === filter && state.collection === collection;
+		const isFolder = 'collection' === filter && null !== icon;
+		const displayIcon = isFolder ? ( isActive ? 'open-folder' : 'category' ) : icon;
+		button.classList.toggle( 'has-icon', Boolean( displayIcon ) );
+		if ( displayIcon ) {
+			const iconElement = createElement( 'span', `dashicons dashicons-${ displayIcon }` );
 			iconElement.setAttribute( 'aria-hidden', 'true' );
 			button.append( iconElement );
 		}
@@ -574,7 +633,7 @@
 
 		const special = createElement( 'div', 'uplink-mbe-special-collections' );
 		special.append( makeFilterButton( config.strings.allMedia, state.counts.all, 'all', 0, 'format-gallery' ) );
-		const uncategorized = makeFilterButton( config.strings.uncategorized, state.counts.uncategorized, 'uncategorized', 0, 'open-folder' );
+		const uncategorized = makeFilterButton( config.strings.uncategorized, state.counts.uncategorized, 'uncategorized', 0, 'category' );
 		addDropTarget( uncategorized, 0, 'clear' );
 		special.append( uncategorized );
 		elements.tree.append( special );
@@ -632,10 +691,10 @@
 		}
 		const filter = makeFilterButton(
 			collection.name,
-			collection.count,
+			collectionCount( collection, hasChildren ),
 			'collection',
 			collection.id,
-			hasChildren ? null : ( collection.parent ? 'category' : 'portfolio' )
+			hasChildren ? null : 'category'
 		);
 		addDropTarget( filter, collection.id );
 		row.append( filter );
@@ -667,6 +726,18 @@
 		}
 
 		return row;
+	}
+
+	function collectionCount( collection, hasChildren = false ) {
+		const direct = Number( collection.count ) || 0;
+		const total = Number.isFinite( Number( collection.totalCount ) ) ? Number( collection.totalCount ) : direct;
+		if ( ! hasChildren || 'direct' === config.parentCountDisplay ) {
+			return direct;
+		}
+		if ( 'direct_total' === config.parentCountDisplay ) {
+			return `${ direct }/${ total }`;
+		}
+		return total;
 	}
 
 	function selectFilter( filter, collection ) {
@@ -817,6 +888,13 @@
 				altStatus.append( altIcon );
 				footerStatus.append( altStatus );
 			}
+			if ( media.attached ) {
+				const attachedStatus = createElement( 'span', 'uplink-mbe-attached-status dashicons dashicons-paperclip' );
+				attachedStatus.setAttribute( 'role', 'img' );
+				attachedStatus.setAttribute( 'aria-label', config.strings.attachedToContent );
+				attachedStatus.title = config.strings.attachedToContent;
+				footerStatus.append( attachedStatus );
+			}
 			if ( removeMedia ) {
 				footerStatus.append( removeMedia );
 			}
@@ -857,6 +935,11 @@
 		const count = state.selected.size;
 		elements.selectionTools.hidden = 0 === count;
 		elements.selectionCount.textContent = `${ count } ${ config.strings.selected }`;
+		if ( 0 < count && 0 === previousSelectionCount ) {
+			setDrawerOpen( true );
+		}
+		previousSelectionCount = count;
+		updateDrawerSummary();
 	}
 
 	function renderPagination() {
@@ -1170,6 +1253,7 @@
 		elements.attachmentSize.textContent = media.fileSize || '—';
 		elements.attachmentId.textContent = `ID ${ media.id }`;
 		elements.attachmentAlt.value = media.alt || '';
+		elements.attachmentDate.textContent = media.date || '—';
 		elements.attachmentDimensions.textContent = media.dimensions || '—';
 		elements.attachmentCollections.replaceChildren();
 		elements.attachmentUsage.className = 'uplink-mbe-usage-status is-checking';
@@ -1450,6 +1534,12 @@
 		state.page = 1;
 		loadState();
 	} );
+	elements.drawerToggle.addEventListener( 'click', () => {
+		if ( ! drawerPinned ) {
+			setDrawerOpen( 'true' !== elements.drawerToggle.getAttribute( 'aria-expanded' ) );
+		}
+	} );
+	elements.drawerPin.addEventListener( 'click', () => setDrawerPinned( ! drawerPinned ) );
 	function setView( view ) {
 		state.view = 'list' === view ? 'list' : 'grid';
 		try {
@@ -1588,6 +1678,12 @@
 	} catch ( error ) {
 		state.view = 'grid';
 	}
+	try {
+		drawerPinned = 'true' === window.localStorage.getItem( 'uplinkMbeDrawerPinned' );
+	} catch ( error ) {
+		drawerPinned = false;
+	}
+	setDrawerPinned( drawerPinned, false );
 	applyGridSize( savedGridSize, false );
 	loadState();
 }() );

@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -106,11 +106,22 @@ The WordPress Command Palette follows the same rules. Users with upload_files ca
 
 == Upgrade Notice ==
 
-= 1.5.0 =
+= 1.5.1 =
 
-Adds a live, editable Collection Gallery preview inside Etch and improves the settings dialog's accessibility. Etch must remain installed and active.
+Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 1.5.1 =
+
+* Moves main-library search, filters, thumbnail sizing, and collection assignment actions into a docked top drawer that pushes the media view, while keeping list/grid controls always visible.
+* Adds a persistent pin control that keeps the main-library drawer open between visits and closes it when unpinned.
+* Fixes collection assignment controls so they wrap cleanly on tablet and mobile screens.
+* Uses closed and open folder icons for leaf collections while leaving parent collection groups unadorned.
+* Includes child collections when a parent collection is selected.
+* Adds a paperclip indicator to cards for media attached to content.
+* Adds the upload date to the attachment details modal.
+* Refines media status icon sizing and the accessible drawer presentation.
 
 = 1.5.0 =
 

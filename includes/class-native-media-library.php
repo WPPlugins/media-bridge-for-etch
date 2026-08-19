@@ -43,6 +43,7 @@ final class Native_Media_Library {
 				'nonce'      => wp_create_nonce( self::NONCE ),
 				'altIconUrl' => UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg',
 				'appearance' => Plugin::settings()['appearance'],
+				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
 				'defaultMediaScreen' => ! empty( Plugin::settings()['default_media_screen'] ),
 				'strings'    => array(
 					'allMedia'       => __( 'All media', 'media-bridge-for-etch' ),
@@ -122,6 +123,7 @@ final class Native_Media_Library {
 				'altIconUrl'   => UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg',
 				'pageSize'     => self::PAGE_SIZE,
 				'pagination'   => ! empty( Plugin::settings()['native_pagination'] ),
+				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
 				'galleryEnabled' => $gallery_enabled,
 				'openGalleryGenerator' => $gallery_enabled && isset( $_GET['mbe_gallery_generator'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['mbe_gallery_generator'] ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This only opens a non-mutating interface panel.
 				'canManage'    => $taxonomy && current_user_can( $taxonomy->cap->manage_terms ),
@@ -132,6 +134,7 @@ final class Native_Media_Library {
 					'attachmentDetails'    => __( 'Attachment details', 'media-bridge-for-etch' ),
 					'altSaved'             => __( 'Alt text saved.', 'media-bridge-for-etch' ),
 					'altTextPresent'       => __( 'Alt text provided', 'media-bridge-for-etch' ),
+					'attachedToContent'    => __( 'Attached to content', 'media-bridge-for-etch' ),
 					'attachmentSaved'      => __( 'Attachment changes saved.', 'media-bridge-for-etch' ),
 					'clear'                => __( 'Move to Uncategorized', 'media-bridge-for-etch' ),
 					'chooseCollection'     => __( 'Choose a collection…', 'media-bridge-for-etch' ),
@@ -162,9 +165,12 @@ final class Native_Media_Library {
 					'editCollection'       => __( 'Edit collection', 'media-bridge-for-etch' ),
 					'expandCollection'     => __( 'Expand collection', 'media-bridge-for-etch' ),
 					'collapseCollection'   => __( 'Collapse collection', 'media-bridge-for-etch' ),
+					'closeDrawer'          => __( 'Close filters and collection actions', 'media-bridge-for-etch' ),
 					'editFullDetails'      => __( 'Edit full attachment details', 'media-bridge-for-etch' ),
 					'empty'                => __( 'No media found in this view.', 'media-bridge-for-etch' ),
 					'error'                => __( 'Something went wrong. Please try again.', 'media-bridge-for-etch' ),
+					'filterActive'         => __( 'filter active', 'media-bridge-for-etch' ),
+					'filtersActive'        => __( 'filters active', 'media-bridge-for-etch' ),
 					'loading'              => __( 'Loading media…', 'media-bridge-for-etch' ),
 					'loadingMore'          => __( 'Loading more media…', 'media-bridge-for-etch' ),
 					'checkingUsage'        => __( 'Checking usage…', 'media-bridge-for-etch' ),
@@ -175,6 +181,9 @@ final class Native_Media_Library {
 					'newSubcollection'     => __( 'New sub-collection', 'media-bridge-for-etch' ),
 					'nextAttachment'       => __( 'Next attachment', 'media-bridge-for-etch' ),
 					'noParent'             => __( 'Top level', 'media-bridge-for-etch' ),
+					'openDrawer'           => __( 'Open filters and collection actions', 'media-bridge-for-etch' ),
+					'pinDrawer'            => __( 'Pin drawer open', 'media-bridge-for-etch' ),
+					'unpinDrawer'          => __( 'Unpin drawer', 'media-bridge-for-etch' ),
 					'parentCollection'     => __( 'Parent collection', 'media-bridge-for-etch' ),
 					'previousAttachment'   => __( 'Previous attachment', 'media-bridge-for-etch' ),
 					'fileType'             => __( 'File type', 'media-bridge-for-etch' ),
@@ -182,6 +191,7 @@ final class Native_Media_Library {
 					'remove'               => __( 'Remove from collection', 'media-bridge-for-etch' ),
 					'saveCollection'       => __( 'Collection saved.', 'media-bridge-for-etch' ),
 					'saveAltText'          => __( 'Save changes', 'media-bridge-for-etch' ),
+					'searchActive'         => __( 'search active', 'media-bridge-for-etch' ),
 					'selectMedia'          => __( 'Select', 'media-bridge-for-etch' ),
 					'selected'             => __( 'selected', 'media-bridge-for-etch' ),
 					'selectHelp'           => __( 'Select this item. Shift-click to select a range.', 'media-bridge-for-etch' ),
@@ -230,11 +240,6 @@ final class Native_Media_Library {
 						<div class="uplink-mbe-alt-legend"><img src="<?php echo esc_url( UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg' ); ?>" alt="" aria-hidden="true"><span><?php esc_html_e( 'Accessibility icon: alt text is present', 'media-bridge-for-etch' ); ?></span></div>
 					</div>
 				</div>
-				<div class="uplink-mbe-grid-size-control">
-					<label for="uplink-mbe-grid-size"><?php esc_html_e( 'Thumbnail size', 'media-bridge-for-etch' ); ?></label>
-					<input type="range" id="uplink-mbe-grid-size" min="180" max="400" step="10" value="240" aria-describedby="uplink-mbe-grid-size-value">
-					<output id="uplink-mbe-grid-size-value" for="uplink-mbe-grid-size">240px</output>
-				</div>
 				<div class="uplink-mbe-native-heading-actions">
 					<?php if ( $gallery_enabled ) : ?>
 						<button type="button" class="button" id="uplink-mbe-create-gallery" disabled><?php esc_html_e( 'Create gallery', 'media-bridge-for-etch' ); ?></button>
@@ -260,43 +265,63 @@ final class Native_Media_Library {
 					</aside>
 
 					<main class="uplink-mbe-native-content">
-						<div class="uplink-mbe-native-toolbar">
-							<div class="uplink-mbe-library-controls" aria-label="<?php esc_attr_e( 'Media display options', 'media-bridge-for-etch' ); ?>">
+						<section class="uplink-mbe-library-drawer" id="uplink-mbe-library-drawer">
+							<div class="uplink-mbe-library-drawer-bar">
+								<button type="button" class="uplink-mbe-library-drawer-toggle" id="uplink-mbe-library-drawer-toggle" aria-expanded="false" aria-controls="uplink-mbe-library-drawer-panel" aria-label="<?php esc_attr_e( 'Open filters and collection actions', 'media-bridge-for-etch' ); ?>">
+									<span class="dashicons dashicons-filter" aria-hidden="true"></span>
+									<span><?php esc_html_e( 'Filters and collection actions', 'media-bridge-for-etch' ); ?></span>
+									<span class="uplink-mbe-library-drawer-summary" id="uplink-mbe-library-drawer-summary" aria-live="polite"></span>
+									<span class="dashicons dashicons-arrow-down-alt2 uplink-mbe-library-drawer-arrow" aria-hidden="true"></span>
+								</button>
+								<button type="button" class="uplink-mbe-library-drawer-pin" id="uplink-mbe-library-drawer-pin" aria-label="<?php esc_attr_e( 'Pin drawer open', 'media-bridge-for-etch' ); ?>" aria-pressed="false" title="<?php esc_attr_e( 'Pin drawer open', 'media-bridge-for-etch' ); ?>">
+									<span class="dashicons dashicons-sticky" aria-hidden="true"></span>
+								</button>
 								<div class="uplink-mbe-view-switch" role="group" aria-label="<?php esc_attr_e( 'View mode', 'media-bridge-for-etch' ); ?>">
 									<button type="button" class="button uplink-mbe-view-button" id="uplink-mbe-list-view" aria-label="<?php esc_attr_e( 'List view', 'media-bridge-for-etch' ); ?>" aria-pressed="false"><span class="dashicons dashicons-list-view" aria-hidden="true"></span></button>
 									<button type="button" class="button uplink-mbe-view-button" id="uplink-mbe-grid-view" aria-label="<?php esc_attr_e( 'Grid view', 'media-bridge-for-etch' ); ?>" aria-pressed="true"><span class="dashicons dashicons-grid-view" aria-hidden="true"></span></button>
 								</div>
-								<label class="screen-reader-text" for="uplink-mbe-type-filter"><?php esc_html_e( 'Filter by type', 'media-bridge-for-etch' ); ?></label>
-								<select id="uplink-mbe-type-filter">
-									<option value=""><?php esc_html_e( 'All media items', 'media-bridge-for-etch' ); ?></option>
-									<option value="image"><?php esc_html_e( 'Images', 'media-bridge-for-etch' ); ?></option>
-									<option value="audio"><?php esc_html_e( 'Audio', 'media-bridge-for-etch' ); ?></option>
-									<option value="video"><?php esc_html_e( 'Video', 'media-bridge-for-etch' ); ?></option>
-									<option value="application"><?php esc_html_e( 'Documents', 'media-bridge-for-etch' ); ?></option>
-								</select>
-								<label class="screen-reader-text" for="uplink-mbe-extension-filter"><?php esc_html_e( 'Filter by file extension', 'media-bridge-for-etch' ); ?></label>
-								<select id="uplink-mbe-extension-filter" data-all-extensions="<?php esc_attr_e( 'All extensions', 'media-bridge-for-etch' ); ?>"><option value=""><?php esc_html_e( 'All extensions', 'media-bridge-for-etch' ); ?></option></select>
-								<label class="screen-reader-text" for="uplink-mbe-date-filter"><?php esc_html_e( 'Filter by date', 'media-bridge-for-etch' ); ?></label>
-								<select id="uplink-mbe-date-filter" data-all-dates="<?php esc_attr_e( 'All dates', 'media-bridge-for-etch' ); ?>"><option value=""><?php esc_html_e( 'All dates', 'media-bridge-for-etch' ); ?></option></select>
-								<button type="button" class="button" id="uplink-mbe-clear-filters" disabled><?php esc_html_e( 'Clear filters', 'media-bridge-for-etch' ); ?></button>
 							</div>
-							<form id="uplink-mbe-media-search" role="search">
-								<label class="screen-reader-text" for="uplink-mbe-search-input"><?php esc_html_e( 'Search media', 'media-bridge-for-etch' ); ?></label>
-								<input type="search" id="uplink-mbe-search-input" placeholder="<?php esc_attr_e( 'Search media…', 'media-bridge-for-etch' ); ?>">
-								<button type="submit" class="button"><?php esc_html_e( 'Search', 'media-bridge-for-etch' ); ?></button>
-							</form>
-							<div class="uplink-mbe-selection-tools" id="uplink-mbe-selection-tools" hidden>
-								<span id="uplink-mbe-selection-count" aria-live="polite"></span>
-								<span class="uplink-mbe-selection-help" id="uplink-mbe-selection-help"><?php esc_html_e( 'Choose a collection to enable its Add and Remove actions. Shift-click checkboxes to select a range.', 'media-bridge-for-etch' ); ?></span>
-								<label class="screen-reader-text" for="uplink-mbe-bulk-collection"><?php esc_html_e( 'Choose a collection', 'media-bridge-for-etch' ); ?></label>
-								<select id="uplink-mbe-bulk-collection" aria-describedby="uplink-mbe-selection-help"></select>
-								<button type="button" class="button" id="uplink-mbe-bulk-add" disabled><?php esc_html_e( 'Add to collection', 'media-bridge-for-etch' ); ?></button>
-								<button type="button" class="button" id="uplink-mbe-bulk-remove" disabled><?php esc_html_e( 'Remove from collection', 'media-bridge-for-etch' ); ?></button>
-								<button type="button" class="button" id="uplink-mbe-bulk-clear"><?php esc_html_e( 'Uncategorize', 'media-bridge-for-etch' ); ?></button>
-								<button type="button" class="button" id="uplink-mbe-bulk-deselect"><?php esc_html_e( 'Clear selection', 'media-bridge-for-etch' ); ?></button>
-								<button type="button" class="button button-link-delete" id="uplink-mbe-bulk-delete"><?php esc_html_e( 'Delete permanently', 'media-bridge-for-etch' ); ?></button>
+							<div class="uplink-mbe-library-drawer-panel" id="uplink-mbe-library-drawer-panel" role="region" aria-label="<?php esc_attr_e( 'Filters and collection actions', 'media-bridge-for-etch' ); ?>" hidden>
+								<div class="uplink-mbe-library-drawer-primary">
+									<form id="uplink-mbe-media-search" role="search">
+										<label class="screen-reader-text" for="uplink-mbe-search-input"><?php esc_html_e( 'Search media', 'media-bridge-for-etch' ); ?></label>
+										<input type="search" id="uplink-mbe-search-input" placeholder="<?php esc_attr_e( 'Search media…', 'media-bridge-for-etch' ); ?>">
+										<button type="submit" class="button"><?php esc_html_e( 'Search', 'media-bridge-for-etch' ); ?></button>
+									</form>
+									<div class="uplink-mbe-library-controls" aria-label="<?php esc_attr_e( 'Media display options', 'media-bridge-for-etch' ); ?>">
+									<label class="screen-reader-text" for="uplink-mbe-type-filter"><?php esc_html_e( 'Filter by type', 'media-bridge-for-etch' ); ?></label>
+									<select id="uplink-mbe-type-filter">
+										<option value=""><?php esc_html_e( 'All media items', 'media-bridge-for-etch' ); ?></option>
+										<option value="image"><?php esc_html_e( 'Images', 'media-bridge-for-etch' ); ?></option>
+										<option value="audio"><?php esc_html_e( 'Audio', 'media-bridge-for-etch' ); ?></option>
+										<option value="video"><?php esc_html_e( 'Video', 'media-bridge-for-etch' ); ?></option>
+										<option value="application"><?php esc_html_e( 'Documents', 'media-bridge-for-etch' ); ?></option>
+									</select>
+									<label class="screen-reader-text" for="uplink-mbe-extension-filter"><?php esc_html_e( 'Filter by file extension', 'media-bridge-for-etch' ); ?></label>
+									<select id="uplink-mbe-extension-filter" data-all-extensions="<?php esc_attr_e( 'All extensions', 'media-bridge-for-etch' ); ?>"><option value=""><?php esc_html_e( 'All extensions', 'media-bridge-for-etch' ); ?></option></select>
+									<label class="screen-reader-text" for="uplink-mbe-date-filter"><?php esc_html_e( 'Filter by date', 'media-bridge-for-etch' ); ?></label>
+									<select id="uplink-mbe-date-filter" data-all-dates="<?php esc_attr_e( 'All dates', 'media-bridge-for-etch' ); ?>"><option value=""><?php esc_html_e( 'All dates', 'media-bridge-for-etch' ); ?></option></select>
+									<button type="button" class="button" id="uplink-mbe-clear-filters" disabled><?php esc_html_e( 'Clear filters', 'media-bridge-for-etch' ); ?></button>
+									</div>
+									<div class="uplink-mbe-grid-size-control">
+										<label for="uplink-mbe-grid-size"><?php esc_html_e( 'Thumbnail size', 'media-bridge-for-etch' ); ?></label>
+										<input type="range" id="uplink-mbe-grid-size" min="180" max="400" step="10" value="240" aria-describedby="uplink-mbe-grid-size-value">
+										<output id="uplink-mbe-grid-size-value" for="uplink-mbe-grid-size">240px</output>
+									</div>
+								</div>
+								<div class="uplink-mbe-selection-tools" id="uplink-mbe-selection-tools" hidden>
+									<span id="uplink-mbe-selection-count" aria-live="polite"></span>
+									<span class="uplink-mbe-selection-help" id="uplink-mbe-selection-help"><?php esc_html_e( 'Choose a collection to enable its Add and Remove actions. Shift-click checkboxes to select a range.', 'media-bridge-for-etch' ); ?></span>
+									<label class="screen-reader-text" for="uplink-mbe-bulk-collection"><?php esc_html_e( 'Choose a collection', 'media-bridge-for-etch' ); ?></label>
+									<select id="uplink-mbe-bulk-collection" aria-describedby="uplink-mbe-selection-help"></select>
+									<button type="button" class="button" id="uplink-mbe-bulk-add" disabled><?php esc_html_e( 'Add to collection', 'media-bridge-for-etch' ); ?></button>
+									<button type="button" class="button" id="uplink-mbe-bulk-remove" disabled><?php esc_html_e( 'Remove from collection', 'media-bridge-for-etch' ); ?></button>
+									<button type="button" class="button" id="uplink-mbe-bulk-clear"><?php esc_html_e( 'Uncategorize', 'media-bridge-for-etch' ); ?></button>
+									<button type="button" class="button" id="uplink-mbe-bulk-deselect"><?php esc_html_e( 'Clear selection', 'media-bridge-for-etch' ); ?></button>
+									<button type="button" class="button button-link-delete" id="uplink-mbe-bulk-delete"><?php esc_html_e( 'Delete permanently', 'media-bridge-for-etch' ); ?></button>
+								</div>
 							</div>
-						</div>
+						</section>
 						<div class="uplink-mbe-media-scroll">
 							<div id="uplink-mbe-media-grid" class="uplink-mbe-media-grid" aria-live="polite"></div>
 							<div id="uplink-mbe-media-pagination" class="uplink-mbe-pagination"></div>
@@ -347,6 +372,7 @@ final class Native_Media_Library {
 								<textarea id="uplink-mbe-attachment-alt" rows="3"></textarea>
 							</div>
 							<dl class="uplink-mbe-attachment-meta">
+								<div><dt><?php esc_html_e( 'Uploaded', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-date"></dd></div>
 								<div><dt><?php esc_html_e( 'Sizes', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-attachment-dimension" id="uplink-mbe-attachment-dimensions"></span></dd></div>
 								<div><dt><?php esc_html_e( 'Collections', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-collections"></dd></div>
 								<div><dt><?php esc_html_e( 'Usage', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-usage-status" id="uplink-mbe-attachment-usage" role="status" aria-live="polite"></span></dd></div>
@@ -527,7 +553,7 @@ final class Native_Media_Library {
 					'taxonomy'         => $taxonomy,
 					'field'            => 'term_id',
 					'terms'            => array( $collection ),
-					'include_children' => false,
+					'include_children' => true,
 				),
 			);
 		} elseif ( 'uncategorized' === $filter ) {
@@ -559,15 +585,30 @@ final class Native_Media_Library {
 		}
 		$terms = $this->order_terms_hierarchically( $terms );
 
-		$collections = array_map(
-			static fn( WP_Term $term ): array => array(
-				'id'     => (int) $term->term_id,
-				'name'   => $term->name,
-				'parent' => (int) $term->parent,
-				'count'  => (int) $term->count,
-			),
-			$terms
-		);
+		$count_mode  = Plugin::settings()['parent_count_display'];
+		$needs_total = in_array( $count_mode, array( 'cumulative', 'direct_total' ), true );
+		$collections = array();
+		foreach ( $terms as $term ) {
+			$term_id     = (int) $term->term_id;
+			$direct_count = (int) $term->count;
+			$total_count  = $direct_count;
+			if ( $needs_total ) {
+				$descendants = get_term_children( $term_id, $taxonomy );
+				if ( ! is_wp_error( $descendants ) && $descendants ) {
+					$object_ids = get_objects_in_term( array_merge( array( $term_id ), array_map( 'intval', $descendants ) ), $taxonomy );
+					if ( ! is_wp_error( $object_ids ) ) {
+						$total_count = count( array_unique( array_map( 'intval', $object_ids ) ) );
+					}
+				}
+			}
+			$collections[] = array(
+				'id'         => $term_id,
+				'name'       => $term->name,
+				'parent'     => (int) $term->parent,
+				'count'      => $direct_count,
+				'totalCount' => $total_count,
+			);
+		}
 
 		$count_posts = wp_count_posts( 'attachment' );
 		$all_count   = isset( $count_posts->inherit ) ? (int) $count_posts->inherit : 0;
@@ -987,6 +1028,7 @@ final class Native_Media_Library {
 		$extension = pathinfo( $filename, PATHINFO_EXTENSION );
 		$width     = is_array( $metadata ) ? absint( $metadata['width'] ?? 0 ) : 0;
 		$height    = is_array( $metadata ) ? absint( $metadata['height'] ?? 0 ) : 0;
+		$attachment = get_post( $attachment_id );
 
 		return array(
 			'id'          => $attachment_id,
@@ -999,6 +1041,7 @@ final class Native_Media_Library {
 			'fileSize'    => $file && is_file( $file ) ? size_format( (int) filesize( $file ), 1 ) : '—',
 			'dimensions'  => $width && $height ? $width . '×' . $height : '—',
 			'date'        => get_the_date( '', $attachment_id ),
+			'attached'    => $attachment instanceof \WP_Post && 0 < (int) $attachment->post_parent,
 			'url'         => (string) $url,
 			'thumbnail'   => (string) ( $thumbnail ?: wp_mime_type_icon( $attachment_id ) ),
 			'isImage'     => wp_attachment_is_image( $attachment_id ),

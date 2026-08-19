@@ -225,7 +225,7 @@
 
 			const special = $( '<div class="uplink-mbe-modal-special-collections" />' ).append(
 				this.collectionButton( config.strings.allMedia, 'all', 0, this.counts.all, 'format-gallery' ),
-				this.collectionButton( config.strings.uncategorized, 'uncategorized', 0, this.counts.uncategorized, 'open-folder' )
+				this.collectionButton( config.strings.uncategorized, 'uncategorized', 0, this.counts.uncategorized, 'category' )
 			);
 			const list = $( '<ul class="uplink-mbe-modal-collection-list" />' );
 
@@ -246,7 +246,7 @@
 								'aria-label': collapsed ? config.strings.expandCollection : config.strings.collapseCollection,
 							} )
 							.append( $( '<span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true" />' ) ),
-						this.collectionButton( item.name, 'collection', item.id, item.count, null )
+						this.collectionButton( item.name, 'collection', item.id, this.collectionCount( item, true ), null )
 					);
 
 					const childList = $( '<ul class="uplink-mbe-modal-subcollection-list" />' ).attr( 'id', childListId );
@@ -256,7 +256,7 @@
 					children.forEach( ( child ) => {
 						childList.append(
 							$( '<li />' ).append(
-								this.collectionButton( child.name, 'collection', child.id, child.count, 'category' )
+								this.collectionButton( child.name, 'collection', child.id, this.collectionCount( child ), 'category' )
 							)
 						);
 					} );
@@ -264,7 +264,7 @@
 				} else {
 					row.append(
 						$( '<span class="uplink-mbe-modal-collection-toggle" aria-hidden="true" />' ),
-						this.collectionButton( item.name, 'collection', item.id, item.count, 'open-folder' )
+						this.collectionButton( item.name, 'collection', item.id, this.collectionCount( item ), 'category' )
 					);
 					listItem.append( row );
 				}
@@ -276,27 +276,41 @@
 
 		collectionButton( label, filter, collection, count, icon ) {
 			const active = this.filter === filter && this.collection === collection;
+			const folderIcon = 'collection' === filter && null !== icon;
+			const displayIcon = folderIcon ? ( active ? 'open-folder' : 'category' ) : icon;
 			const button = $( '<button type="button" class="uplink-mbe-modal-collection" />' )
 				.toggleClass( 'is-active', active )
-				.toggleClass( 'has-icon', Boolean( icon ) )
+				.toggleClass( 'has-icon', Boolean( displayIcon ) )
 				.attr( {
 					'data-filter': filter,
 					'data-collection': collection,
 					'aria-pressed': active ? 'true' : 'false',
 				} );
 
-			if ( icon ) {
-				button.append( $( `<span class="dashicons dashicons-${ icon }" aria-hidden="true" />` ) );
+			if ( displayIcon ) {
+				button.append( $( `<span class="dashicons dashicons-${ displayIcon }" aria-hidden="true" />` ) );
 			}
 
 			button.append( $( '<span class="uplink-mbe-modal-collection-name" />' ).text( label ) );
 
-			if ( Number.isFinite( Number( count ) ) ) {
+			if ( null !== count && undefined !== count && '' !== String( count ) ) {
 				button.append(
 					$( '<span class="uplink-mbe-modal-collection-count" aria-hidden="true" />' ).text( count )
 				);
 			}
 			return button;
+		},
+
+		collectionCount( collection, hasChildren = false ) {
+			const direct = Number( collection.count ) || 0;
+			const total = Number.isFinite( Number( collection.totalCount ) ) ? Number( collection.totalCount ) : direct;
+			if ( ! hasChildren || 'direct' === config.parentCountDisplay ) {
+				return direct;
+			}
+			if ( 'direct_total' === config.parentCountDisplay ) {
+				return `${ direct }/${ total }`;
+			}
+			return total;
 		},
 
 		toggleCollection( event ) {
