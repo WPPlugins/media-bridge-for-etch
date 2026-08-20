@@ -72,6 +72,9 @@ final class Plugin {
 			add_action( 'admin_enqueue_scripts', array( $this, 'command_palette_assets' ), 20 );
 			new Native_Media_Library( $this->providers['etch'] );
 			new Admin( $this );
+			if ( is_multisite() ) {
+				new Network_Admin();
+			}
 		}
 	}
 

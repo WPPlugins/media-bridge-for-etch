@@ -17,6 +17,7 @@
 		infoPopup: document.getElementById( 'uplink-mbe-info-popup' ),
 		pagination: document.getElementById( 'uplink-mbe-media-pagination' ),
 		notice: document.getElementById( 'uplink-mbe-native-notice' ),
+		toast: document.getElementById( 'uplink-mbe-native-toast' ),
 		searchForm: document.getElementById( 'uplink-mbe-media-search' ),
 		searchInput: document.getElementById( 'uplink-mbe-search-input' ),
 		typeFilter: document.getElementById( 'uplink-mbe-type-filter' ),
@@ -104,6 +105,11 @@
 	let galleryLoadGeneration = 0;
 	let galleryLoading = false;
 	let drawerPinned = false;
+	let draggedCollection = 0;
+	let collectionOrderSaving = false;
+	let collectionPointerDrag = null;
+	let suppressCollectionClick = false;
+	let collectionFocusRestoreId = 0;
 
 	const state = {
 		filter: 'all',
@@ -198,6 +204,20 @@
 		}, 5000 );
 	}
 
+	function showToast( message ) {
+		window.clearTimeout( showToast.timeout );
+		window.clearTimeout( showToast.hideTimeout );
+		elements.toast.textContent = message;
+		elements.toast.hidden = false;
+		window.requestAnimationFrame( () => elements.toast.classList.add( 'is-visible' ) );
+		showToast.timeout = window.setTimeout( () => {
+			elements.toast.classList.remove( 'is-visible' );
+			showToast.hideTimeout = window.setTimeout( () => {
+				elements.toast.hidden = true;
+			}, 180 );
+		}, 2200 );
+	}
+
 	function showAttachmentNotice( message, type = 'success' ) {
 		const paragraph = elements.attachmentNotice.querySelector( 'p' );
 		elements.attachmentNotice.className = `uplink-mbe-attachment-notice is-${ type }`;
@@ -275,6 +295,10 @@
 		renderGrid();
 		renderPagination();
 		updateSelectionTools();
+		if ( collectionFocusRestoreId && ( document.body === document.activeElement || ! document.activeElement?.isConnected ) ) {
+			elements.tree.querySelector( `[data-reorder-id="${ collectionFocusRestoreId }"]` )?.focus();
+		}
+		collectionFocusRestoreId = 0;
 		if ( elements.createGallery ) {
 			elements.createGallery.disabled = ! ( 'collection' === state.filter && state.collection );
 		}
@@ -604,12 +628,21 @@
 			button.append( iconElement );
 		}
 		button.append( createElement( 'span', 'uplink-mbe-collection-name', label ), createElement( 'span', 'uplink-mbe-collection-count', String( count ) ) );
-		button.addEventListener( 'click', () => selectFilter( filter, collection ) );
+		button.addEventListener( 'click', ( event ) => {
+			if ( suppressCollectionClick ) {
+				event.preventDefault();
+				return;
+			}
+			selectFilter( filter, collection );
+		} );
 		return button;
 	}
 
 	function addDropTarget( element, collection, mode = 'add' ) {
 		element.addEventListener( 'dragover', ( event ) => {
+			if ( draggedCollection ) {
+				return;
+			}
 			event.preventDefault();
 			if ( event.dataTransfer ) {
 				event.dataTransfer.dropEffect = 'move';
@@ -618,6 +651,9 @@
 		} );
 		element.addEventListener( 'dragleave', () => element.classList.remove( 'is-drop-target' ) );
 		element.addEventListener( 'drop', async ( event ) => {
+			if ( draggedCollection ) {
+				return;
+			}
 			event.preventDefault();
 			element.classList.remove( 'is-drop-target' );
 			const transferred = event.dataTransfer.getData( 'text/plain' ).split( ',' ).map( Number ).filter( Boolean );
@@ -625,6 +661,166 @@
 			if ( ids.length ) {
 				await assignMedia( ids, collection, mode );
 			}
+		} );
+	}
+
+	function siblingCollections( parent ) {
+		return state.collections.filter( ( collection ) => Number( collection.parent ) === Number( parent ) );
+	}
+
+	function applyCollectionOrder( parent, orderedIds ) {
+		const rank = new Map( orderedIds.map( ( id, index ) => [ Number( id ), index ] ) );
+		const groups = new Map();
+		state.collections.forEach( ( collection ) => {
+			const collectionParent = Number( collection.parent );
+			if ( ! groups.has( collectionParent ) ) {
+				groups.set( collectionParent, [] );
+			}
+			groups.get( collectionParent ).push( collection );
+		} );
+		const target = groups.get( Number( parent ) ) || [];
+		target.sort( ( first, second ) => ( rank.get( Number( first.id ) ) ?? Number.MAX_SAFE_INTEGER ) - ( rank.get( Number( second.id ) ) ?? Number.MAX_SAFE_INTEGER ) );
+
+		const flattened = [];
+		const seen = new Set();
+		const append = ( collectionParent ) => {
+			( groups.get( collectionParent ) || [] ).forEach( ( collection ) => {
+				if ( seen.has( Number( collection.id ) ) ) {
+					return;
+				}
+				seen.add( Number( collection.id ) );
+				flattened.push( collection );
+				append( Number( collection.id ) );
+			} );
+		};
+		append( 0 );
+		state.collections.forEach( ( collection ) => {
+			if ( ! seen.has( Number( collection.id ) ) ) {
+				flattened.push( collection );
+			}
+		} );
+		state.collections = flattened;
+	}
+
+	function clearCollectionDropIndicators() {
+		elements.tree.querySelectorAll( '.is-reorder-before, .is-reorder-after, .is-reordering' ).forEach( ( item ) => {
+			item.classList.remove( 'is-reorder-before', 'is-reorder-after', 'is-reordering' );
+		} );
+	}
+
+	async function saveCollectionOrder( parent, orderedIds, focusId ) {
+		if ( collectionOrderSaving ) {
+			return;
+		}
+		collectionOrderSaving = true;
+		try {
+			const data = await request( 'uplink_mbe_reorder_collections', {
+				parent,
+				ordered_ids: JSON.stringify( orderedIds ),
+			} );
+			applyCollectionOrder( parent, data.ordered_ids || orderedIds );
+			renderTree();
+			renderBulkCollections();
+			showToast( config.strings.orderSaved );
+			window.setTimeout( () => elements.tree.querySelector( `[data-reorder-id="${ Number( focusId ) }"]` )?.focus(), 0 );
+		} catch ( error ) {
+			showNotice( error.message, 'error' );
+		} finally {
+			collectionOrderSaving = false;
+			clearCollectionDropIndicators();
+		}
+	}
+
+	function moveCollectionByKeyboard( collection, direction ) {
+		const siblings = siblingCollections( collection.parent );
+		const ids = siblings.map( ( sibling ) => Number( sibling.id ) );
+		const current = ids.indexOf( Number( collection.id ) );
+		const target = current + direction;
+		if ( current < 0 || target < 0 || target >= ids.length ) {
+			return;
+		}
+		[ ids[ current ], ids[ target ] ] = [ ids[ target ], ids[ current ] ];
+		saveCollectionOrder( collection.parent, ids, collection.id );
+	}
+
+	function enableCollectionPointerReorder( row, filter, collection ) {
+		filter.addEventListener( 'pointerdown', ( event ) => {
+			if ( 0 !== event.button || collectionOrderSaving ) {
+				return;
+			}
+			collectionPointerDrag = {
+				pointerId: event.pointerId,
+				startX: event.clientX,
+				startY: event.clientY,
+				source: collection,
+				sourceRow: row,
+				target: null,
+				placeAfter: false,
+				moved: false,
+			};
+			filter.setPointerCapture( event.pointerId );
+		} );
+		filter.addEventListener( 'pointermove', ( event ) => {
+			const drag = collectionPointerDrag;
+			if ( ! drag || drag.pointerId !== event.pointerId ) {
+				return;
+			}
+			if ( ! drag.moved && Math.hypot( event.clientX - drag.startX, event.clientY - drag.startY ) < 6 ) {
+				return;
+			}
+			drag.moved = true;
+			draggedCollection = Number( collection.id );
+			clearCollectionDropIndicators();
+			drag.sourceRow.classList.add( 'is-reordering' );
+			const targetRow = document.elementFromPoint( event.clientX, event.clientY )?.closest( '.uplink-mbe-collection-row' );
+			if ( ! targetRow || Number( targetRow.dataset.parent ) !== Number( collection.parent ) || Number( targetRow.dataset.collectionId ) === Number( collection.id ) ) {
+				drag.target = null;
+				return;
+			}
+			drag.target = state.collections.find( ( item ) => Number( item.id ) === Number( targetRow.dataset.collectionId ) ) || null;
+			drag.placeAfter = event.clientY > targetRow.getBoundingClientRect().top + targetRow.offsetHeight / 2;
+			targetRow.classList.add( drag.placeAfter ? 'is-reorder-after' : 'is-reorder-before' );
+			event.preventDefault();
+		} );
+		const finishPointerReorder = ( event ) => {
+			const drag = collectionPointerDrag;
+			if ( ! drag || drag.pointerId !== event.pointerId ) {
+				return;
+			}
+			collectionPointerDrag = null;
+			draggedCollection = 0;
+			if ( filter.hasPointerCapture( event.pointerId ) ) {
+				filter.releasePointerCapture( event.pointerId );
+			}
+			if ( drag.moved ) {
+				suppressCollectionClick = true;
+				window.setTimeout( () => {
+					suppressCollectionClick = false;
+				}, 0 );
+			}
+			if ( drag.moved && drag.target ) {
+				const ids = siblingCollections( collection.parent ).map( ( sibling ) => Number( sibling.id ) ).filter( ( id ) => id !== Number( collection.id ) );
+				let targetIndex = ids.indexOf( Number( drag.target.id ) );
+				if ( drag.placeAfter ) {
+					targetIndex += 1;
+				}
+				ids.splice( targetIndex, 0, Number( collection.id ) );
+				saveCollectionOrder( collection.parent, ids, collection.id );
+			} else {
+				clearCollectionDropIndicators();
+			}
+		};
+		filter.addEventListener( 'pointerup', finishPointerReorder );
+		filter.addEventListener( 'pointercancel', ( event ) => {
+			if ( ! collectionPointerDrag || collectionPointerDrag.pointerId !== event.pointerId ) {
+				return;
+			}
+			collectionPointerDrag = null;
+			draggedCollection = 0;
+			if ( filter.hasPointerCapture( event.pointerId ) ) {
+				filter.releasePointerCapture( event.pointerId );
+			}
+			clearCollectionDropIndicators();
 		} );
 	}
 
@@ -664,6 +860,11 @@
 
 	function collectionRow( collection, hasChildren = false ) {
 		const row = createElement( 'div', 'uplink-mbe-collection-row' );
+		row.dataset.collectionId = String( collection.id );
+		row.dataset.parent = String( collection.parent );
+		if ( config.canManage ) {
+			row.classList.add( 'can-reorder' );
+		}
 		if ( hasChildren ) {
 			const collectionId = Number( collection.id );
 			const isCollapsed = state.collapsedCollections.has( collectionId );
@@ -696,6 +897,19 @@
 			collection.id,
 			hasChildren ? null : 'category'
 		);
+		if ( config.canManage ) {
+			filter.dataset.reorderId = String( collection.id );
+			filter.setAttribute( 'aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown' );
+			filter.setAttribute( 'aria-description', config.strings.reorderInstructions );
+			filter.addEventListener( 'keydown', ( event ) => {
+				if ( ! event.altKey || ( 'ArrowUp' !== event.key && 'ArrowDown' !== event.key ) ) {
+					return;
+				}
+				event.preventDefault();
+				moveCollectionByKeyboard( collection, 'ArrowUp' === event.key ? -1 : 1 );
+			} );
+			enableCollectionPointerReorder( row, filter, collection );
+		}
 		addDropTarget( filter, collection.id );
 		row.append( filter );
 
@@ -744,6 +958,7 @@
 		state.filter = filter;
 		state.collection = collection;
 		state.page = 1;
+		collectionFocusRestoreId = 'collection' === filter ? Number( collection ) : 0;
 		loadState();
 	}
 

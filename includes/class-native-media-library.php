@@ -18,6 +18,7 @@ final class Native_Media_Library {
 		add_action( 'wp_enqueue_media', array( $this, 'media_modal_assets' ) );
 		add_action( 'wp_ajax_uplink_mbe_native_state', array( $this, 'ajax_state' ) );
 		add_action( 'wp_ajax_uplink_mbe_save_collection', array( $this, 'ajax_save_collection' ) );
+		add_action( 'wp_ajax_uplink_mbe_reorder_collections', array( $this, 'ajax_reorder_collections' ) );
 		add_action( 'wp_ajax_uplink_mbe_delete_collection', array( $this, 'ajax_delete_collection' ) );
 		add_action( 'wp_ajax_uplink_mbe_bulk_collections', array( $this, 'ajax_bulk_collections' ) );
 		add_action( 'wp_ajax_uplink_mbe_assign_media', array( $this, 'ajax_assign_media' ) );
@@ -189,6 +190,8 @@ final class Native_Media_Library {
 					'fileType'             => __( 'File type', 'media-bridge-for-etch' ),
 					'finishUpload'         => __( 'Add uploaded media', 'media-bridge-for-etch' ),
 					'remove'               => __( 'Remove from collection', 'media-bridge-for-etch' ),
+					'reorderInstructions'  => __( 'Drag to reorder, or press Alt plus the Up or Down arrow key.', 'media-bridge-for-etch' ),
+					'orderSaved'           => __( 'Collection order saved.', 'media-bridge-for-etch' ),
 					'saveCollection'       => __( 'Collection saved.', 'media-bridge-for-etch' ),
 					'saveAltText'          => __( 'Save changes', 'media-bridge-for-etch' ),
 					'searchActive'         => __( 'search active', 'media-bridge-for-etch' ),
@@ -258,6 +261,7 @@ final class Native_Media_Library {
 				<div class="notice notice-error"><p><?php esc_html_e( 'Etch Collections are not available. Activate Etch before using this screen.', 'media-bridge-for-etch' ); ?></p></div>
 			<?php else : ?>
 				<div id="uplink-mbe-native-notice" class="notice inline" role="status" aria-live="polite" hidden><p></p></div>
+				<div id="uplink-mbe-native-toast" class="uplink-mbe-native-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 				<div class="uplink-mbe-native-shell" id="uplink-mbe-native-library">
 					<aside class="uplink-mbe-native-sidebar" aria-label="<?php esc_attr_e( 'Media collections', 'media-bridge-for-etch' ); ?>">
 						<h2><?php esc_html_e( 'Collections', 'media-bridge-for-etch' ); ?></h2>
@@ -576,14 +580,12 @@ final class Native_Media_Library {
 			array(
 				'taxonomy'   => $taxonomy,
 				'hide_empty' => false,
-				'orderby'    => 'name',
-				'order'      => 'ASC',
 			)
 		);
 		if ( is_wp_error( $terms ) ) {
 			wp_send_json_error( array( 'message' => $terms->get_error_message() ), 500 );
 		}
-		$terms = $this->order_terms_hierarchically( $terms );
+		$terms = $this->etch->order_terms_hierarchically( $terms );
 
 		$count_mode  = Plugin::settings()['parent_count_display'];
 		$needs_total = in_array( $count_mode, array( 'cumulative', 'direct_total' ), true );
@@ -647,51 +649,6 @@ final class Native_Media_Library {
 		);
 	}
 
-	/**
-	 * Keep every collection directly followed by its alphabetized descendants.
-	 *
-	 * @param WP_Term[] $terms Collection terms.
-	 * @return WP_Term[]
-	 */
-	private function order_terms_hierarchically( array $terms ): array {
-		$children = array();
-		foreach ( $terms as $term ) {
-			$children[ (int) $term->parent ][] = $term;
-		}
-
-		foreach ( $children as &$siblings ) {
-			usort(
-				$siblings,
-				static fn( WP_Term $a, WP_Term $b ): int => strcasecmp( $a->name, $b->name )
-			);
-		}
-		unset( $siblings );
-
-		$ordered = array();
-		$seen    = array();
-		$append  = static function ( int $parent ) use ( &$append, &$children, &$ordered, &$seen ): void {
-			foreach ( $children[ $parent ] ?? array() as $term ) {
-				$term_id = (int) $term->term_id;
-				if ( isset( $seen[ $term_id ] ) ) {
-					continue;
-				}
-				$seen[ $term_id ] = true;
-				$ordered[]        = $term;
-				$append( $term_id );
-			}
-		};
-		$append( 0 );
-
-		// Preserve any orphaned terms instead of silently omitting them.
-		foreach ( $terms as $term ) {
-			if ( ! isset( $seen[ (int) $term->term_id ] ) ) {
-				$ordered[] = $term;
-			}
-		}
-
-		return $ordered;
-	}
-
 	public function ajax_save_collection(): void {
 		$this->verify_request( true );
 
@@ -708,7 +665,10 @@ final class Native_Media_Library {
 		if ( $parent_error ) {
 			wp_send_json_error( array( 'message' => $parent_error ), 400 );
 		}
+		$positions               = $this->snapshot_positions();
+		$target_was_alphabetical = $this->siblings_are_alphabetical( $parent );
 
+		$position_needed = true;
 		if ( $term_id ) {
 			$term = $this->etch->get_term( $term_id );
 			if ( ! $term ) {
@@ -729,7 +689,8 @@ final class Native_Media_Library {
 				}
 			}
 
-			$result = $this->etch->update_term( $term_id, array( 'name' => $name, 'parent' => $parent ) );
+			$position_needed = (int) $term->parent !== $parent || null === $this->etch->get_position( $term_id );
+			$result          = $this->etch->update_term( $term_id, array( 'name' => $name, 'parent' => $parent ) );
 		} else {
 			$result = $this->etch->create_term( array( 'name' => $name, 'parent' => $parent ) );
 		}
@@ -737,9 +698,52 @@ final class Native_Media_Library {
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
 		}
-		$this->normalize_positions();
+		$saved_id = (int) $result['term_id'];
+		$this->restore_positions( $positions, $position_needed ? array( $saved_id ) : array() );
+		if ( $target_was_alphabetical ) {
+			$this->alphabetize_positions( $parent );
+		} elseif ( $position_needed ) {
+			$this->etch->append_position( $saved_id, $parent );
+		}
 
-		wp_send_json_success( array( 'term_id' => (int) $result['term_id'] ) );
+		wp_send_json_success( array( 'term_id' => $saved_id ) );
+	}
+
+	public function ajax_reorder_collections(): void {
+		$this->verify_request( true );
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
+		$parent = absint( $_POST['parent'] ?? 0 );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON is decoded and every submitted ID is normalized with absint().
+		$ordered_ids = json_decode( wp_unslash( $_POST['ordered_ids'] ?? '[]' ), true );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		$ordered_ids = is_array( $ordered_ids ) ? array_values( array_unique( array_filter( array_map( 'absint', $ordered_ids ) ) ) ) : array();
+		$current_ids = get_terms(
+			array(
+				'taxonomy'   => $this->etch->taxonomy(),
+				'hide_empty' => false,
+				'parent'     => $parent,
+				'fields'     => 'ids',
+			)
+		);
+		if ( is_wp_error( $current_ids ) ) {
+			wp_send_json_error( array( 'message' => $current_ids->get_error_message() ), 500 );
+		}
+
+		$current_ids = array_values( array_map( 'intval', $current_ids ) );
+		$submitted   = $ordered_ids;
+		$expected    = $current_ids;
+		sort( $submitted, SORT_NUMERIC );
+		sort( $expected, SORT_NUMERIC );
+		if ( ! $ordered_ids || $submitted !== $expected ) {
+			wp_send_json_error( array( 'message' => __( 'The collection list changed. Reload and try reordering again.', 'media-bridge-for-etch' ) ), 409 );
+		}
+
+		foreach ( $ordered_ids as $position => $term_id ) {
+			$this->etch->set_position( $term_id, $position );
+		}
+
+		wp_send_json_success( array( 'ordered_ids' => $ordered_ids ) );
 	}
 
 	public function ajax_delete_collection(): void {
@@ -752,6 +756,8 @@ final class Native_Media_Library {
 		if ( ! $term_id || ! $this->etch->get_term( $term_id ) ) {
 			wp_send_json_error( array( 'message' => __( 'The collection no longer exists.', 'media-bridge-for-etch' ) ), 404 );
 		}
+		$positions             = $this->snapshot_positions();
+		$root_was_alphabetical = $this->siblings_are_alphabetical( 0 );
 
 		$children = get_terms(
 			array(
@@ -788,8 +794,15 @@ final class Native_Media_Library {
 			$message = is_wp_error( $result ) ? $result->get_error_message() : __( 'The collection could not be deleted.', 'media-bridge-for-etch' );
 			wp_send_json_error( array( 'message' => $message ), 400 );
 		}
-		$this->normalize_positions();
-
+		$promoted = 'promote' === $child_action ? $children : array();
+		$this->restore_positions( $positions, $promoted );
+		if ( $promoted && $root_was_alphabetical ) {
+			$this->alphabetize_positions( 0 );
+		} else {
+			foreach ( $promoted as $child_id ) {
+				$this->etch->append_position( $child_id, 0 );
+			}
+		}
 		wp_send_json_success();
 	}
 
@@ -802,6 +815,8 @@ final class Native_Media_Library {
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
 		if ( 'create' === $mode ) {
+			$positions               = $this->snapshot_positions();
+			$target_was_alphabetical = $this->siblings_are_alphabetical( $parent );
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
 			$raw_names = sanitize_textarea_field( wp_unslash( $_POST['names'] ?? '' ) );
 			$names     = preg_split( '/[,\r\n]+/', $raw_names );
@@ -815,6 +830,7 @@ final class Native_Media_Library {
 			}
 
 			$created = 0;
+			$created_ids = array();
 			$skipped = 0;
 			$errors  = array();
 			foreach ( $names as $name ) {
@@ -826,14 +842,24 @@ final class Native_Media_Library {
 						$errors[] = $name;
 					}
 				} else {
+					$created_ids[] = (int) $result['term_id'];
 					++$created;
 				}
 			}
-			$this->normalize_positions();
+			$this->restore_positions( $positions );
+			if ( $created_ids && $target_was_alphabetical ) {
+				$this->alphabetize_positions( $parent );
+			} else {
+				foreach ( $created_ids as $created_id ) {
+					$this->etch->append_position( $created_id, $parent );
+				}
+			}
 			wp_send_json_success( array( 'created' => $created, 'skipped' => $skipped, 'errors' => $errors ) );
 		}
 
 		if ( 'delete' === $mode ) {
+			$positions             = $this->snapshot_positions();
+			$root_was_alphabetical = $this->siblings_are_alphabetical( 0 );
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON is decoded and every submitted ID is normalized with absint().
 			$term_ids = json_decode( wp_unslash( $_POST['term_ids'] ?? '[]' ), true );
 			$term_ids = is_array( $term_ids ) ? array_values( array_unique( array_filter( array_map( 'absint', $term_ids ) ) ) ) : array();
@@ -863,6 +889,7 @@ final class Native_Media_Library {
 					}
 				}
 			}
+			$promoted_ids = 'promote' === $child_action ? array_map( static fn( WP_Term $term ): int => (int) $term->term_id, $unselected_children ) : array();
 			$terms = array_values( array_filter( array_map( fn( int $term_id ): ?WP_Term => $this->etch->get_term( $term_id ), $term_ids ) ) );
 			usort( $terms, static fn( WP_Term $first, WP_Term $second ): int => (int) ( bool ) $second->parent <=> (int) ( bool ) $first->parent );
 			$deleted = 0;
@@ -875,7 +902,14 @@ final class Native_Media_Library {
 					++$deleted;
 				}
 			}
-			$this->normalize_positions();
+			$this->restore_positions( $positions, $promoted_ids );
+			if ( $promoted_ids && $root_was_alphabetical ) {
+				$this->alphabetize_positions( 0 );
+			} else {
+				foreach ( $promoted_ids as $promoted_id ) {
+					$this->etch->append_position( $promoted_id, 0 );
+				}
+			}
 			wp_send_json_success( array( 'deleted' => $deleted, 'errors' => $errors ) );
 		}
 
@@ -1141,11 +1175,86 @@ final class Native_Media_Library {
 		return '';
 	}
 
-	private function normalize_positions(): void {
+	/**
+	 * Capture explicit provider positions before a collection mutation.
+	 *
+	 * @return array<int, int>
+	 */
+	private function snapshot_positions(): array {
+		$terms = $this->etch->get_terms();
+		if ( is_wp_error( $terms ) ) {
+			return array();
+		}
+
+		$positions = array();
+		foreach ( $terms as $term ) {
+			$position = $this->etch->get_position( (int) $term->term_id );
+			if ( null !== $position ) {
+				$positions[ (int) $term->term_id ] = $position;
+			}
+		}
+		return $positions;
+	}
+
+	/**
+	 * Restore surviving terms without assigning old positions to terms that
+	 * intentionally moved into a different sibling group.
+	 *
+	 * @param array<int, int> $positions Saved term positions.
+	 * @param int[]           $exclude   Moved terms whose positions will be appended.
+	 */
+	private function restore_positions( array $positions, array $exclude = array() ): void {
+		$exclude = array_fill_keys( array_map( 'intval', $exclude ), true );
+		foreach ( $positions as $term_id => $position ) {
+			if ( isset( $exclude[ $term_id ] ) || ! $this->etch->get_term( $term_id ) ) {
+				continue;
+			}
+			$this->etch->set_position( (int) $term_id, (int) $position );
+		}
+	}
+
+	private function siblings_are_alphabetical( int $parent ): bool {
 		$terms = get_terms(
 			array(
 				'taxonomy'   => $this->etch->taxonomy(),
 				'hide_empty' => false,
+				'parent'     => $parent,
+			)
+		);
+		if ( is_wp_error( $terms ) || count( $terms ) < 2 ) {
+			return true;
+		}
+
+		$by_position = $terms;
+		usort(
+			$by_position,
+			function ( WP_Term $first, WP_Term $second ): int {
+				$position = ( $this->etch->get_position( (int) $first->term_id ) ?? 0 ) <=> ( $this->etch->get_position( (int) $second->term_id ) ?? 0 );
+				if ( 0 !== $position ) {
+					return $position;
+				}
+				$name = strcasecmp( $first->name, $second->name );
+				return 0 !== $name ? $name : (int) $first->term_id <=> (int) $second->term_id;
+			}
+		);
+		$alphabetical = $terms;
+		usort(
+			$alphabetical,
+			static function ( WP_Term $first, WP_Term $second ): int {
+				$name = strcasecmp( $first->name, $second->name );
+				return 0 !== $name ? $name : (int) $first->term_id <=> (int) $second->term_id;
+			}
+		);
+
+		return array_map( static fn( WP_Term $term ): int => (int) $term->term_id, $by_position ) === array_map( static fn( WP_Term $term ): int => (int) $term->term_id, $alphabetical );
+	}
+
+	private function alphabetize_positions( int $parent ): void {
+		$terms = get_terms(
+			array(
+				'taxonomy'   => $this->etch->taxonomy(),
+				'hide_empty' => false,
+				'parent'     => $parent,
 				'orderby'    => 'name',
 				'order'      => 'ASC',
 			)
@@ -1154,12 +1263,8 @@ final class Native_Media_Library {
 			return;
 		}
 
-		$positions = array();
-		foreach ( $terms as $term ) {
-			$parent = (int) $term->parent;
-			$positions[ $parent ] = $positions[ $parent ] ?? 0;
-			$this->etch->set_position( (int) $term->term_id, $positions[ $parent ] );
-			++$positions[ $parent ];
+		foreach ( $terms as $position => $term ) {
+			$this->etch->set_position( (int) $term->term_id, $position );
 		}
 	}
 

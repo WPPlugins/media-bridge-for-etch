@@ -162,7 +162,7 @@ final class Collection_Gallery {
 		$collections = array();
 		$terms       = $this->etch->get_terms();
 		if ( ! is_wp_error( $terms ) ) {
-			$terms = $this->order_terms_hierarchically( $terms );
+			$terms = $this->etch->order_terms_hierarchically( $terms );
 			$collections = array_map(
 				static fn( WP_Term $term ): array => array(
 					'id'     => (int) $term->term_id,
@@ -189,51 +189,6 @@ final class Collection_Gallery {
 			'imageSizes'  => $sizes,
 			'managerLabel' => '' !== $manager_label ? $manager_label : __( 'Etch Collections', 'media-bridge-for-etch' ),
 		);
-	}
-
-	/**
-	 * Keep every collection directly followed by its alphabetized descendants.
-	 *
-	 * @param WP_Term[] $terms Collection terms.
-	 * @return WP_Term[]
-	 */
-	private function order_terms_hierarchically( array $terms ): array {
-		$children = array();
-		foreach ( $terms as $term ) {
-			$children[ (int) $term->parent ][] = $term;
-		}
-
-		foreach ( $children as &$siblings ) {
-			usort(
-				$siblings,
-				static fn( WP_Term $a, WP_Term $b ): int => strcasecmp( $a->name, $b->name )
-			);
-		}
-		unset( $siblings );
-
-		$ordered = array();
-		$seen    = array();
-		$append  = static function ( int $parent ) use ( &$append, &$children, &$ordered, &$seen ): void {
-			foreach ( $children[ $parent ] ?? array() as $term ) {
-				$term_id = (int) $term->term_id;
-				if ( isset( $seen[ $term_id ] ) ) {
-					continue;
-				}
-				$seen[ $term_id ] = true;
-				$ordered[]        = $term;
-				$append( $term_id );
-			}
-		};
-		$append( 0 );
-
-		// Preserve any orphaned terms instead of silently omitting them.
-		foreach ( $terms as $term ) {
-			if ( ! isset( $seen[ (int) $term->term_id ] ) ) {
-				$ordered[] = $term;
-			}
-		}
-
-		return $ordered;
 	}
 
 	public function frontend_assets(): void {

@@ -141,6 +141,7 @@ final class Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Selects display-only admin content.
 		$active_tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'settings';
 		$gallery_enabled = ! empty( $settings['collection_gallery'] );
+		$network_cleanup = is_multisite() ? Data_Cleanup::network_settings() : Data_Cleanup::network_defaults();
 		if ( ! in_array( $active_tab, $gallery_enabled ? array( 'settings', 'gallery' ) : array( 'settings' ), true ) ) {
 			$active_tab = 'settings';
 		}
@@ -273,6 +274,12 @@ final class Admin {
 
 					<section class="uplink-mbe-card uplink-mbe-cleanup-card" aria-labelledby="uplink-mbe-cleanup-title">
 						<h2 id="uplink-mbe-cleanup-title"><?php esc_html_e( 'Data cleanup', 'media-bridge-for-etch' ); ?></h2>
+						<?php if ( ! empty( $network_cleanup['delete_data_on_network_deactivation'] ) || ! empty( $network_cleanup['delete_data_on_network_uninstall'] ) ) : ?>
+							<div class="uplink-mbe-uninstall-impact" role="note" aria-labelledby="uplink-mbe-network-override-title">
+								<h3 id="uplink-mbe-network-override-title"><?php esc_html_e( 'Network cleanup override active', 'media-bridge-for-etch' ); ?></h3>
+								<p><?php esc_html_e( 'A network administrator has enabled cleanup for one or more network-wide actions. Those actions may clean this site regardless of the local choices below. Site-level deactivation still follows this site’s setting.', 'media-bridge-for-etch' ); ?></p>
+							</div>
+						<?php endif; ?>
 						<input type="hidden" name="uplink_mbe_settings[delete_data_on_deactivation]" value="0">
 						<label class="uplink-mbe-toggle"><input type="checkbox" id="uplink-mbe-delete-data-on-deactivation" name="uplink_mbe_settings[delete_data_on_deactivation]" value="1" aria-describedby="uplink-mbe-delete-data-on-deactivation-description" <?php checked( $settings['delete_data_on_deactivation'] ); ?>><span><?php esc_html_e( 'Delete Media Bridge data when the plugin is deactivated', 'media-bridge-for-etch' ); ?></span></label>
 						<p class="description uplink-mbe-warning" id="uplink-mbe-delete-data-on-deactivation-description"><?php esc_html_e( 'Disabled by default. When enabled, WordPress deactivation removes Media Bridge settings, synchronization history, and bridge mapping metadata. Collections, folder assignments, media records, and files are always preserved. Removing plugin files without first running the WordPress deactivation hook cannot trigger cleanup.', 'media-bridge-for-etch' ); ?></p>

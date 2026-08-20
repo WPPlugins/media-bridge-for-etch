@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.5.2
+Stable tag: 1.5.3
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -28,7 +28,7 @@ Optional providers:
 * Wicked Folders
 * HappyFiles
 
-Native features include collection creation, rename, movement and deletion; alphabetical ordering in Etch; media uploads and permanent deletion from either the library or attachment modal; uniform edge-to-edge image previews; an adjustable 180–400 pixel card grid with a 240-pixel default; Auto, Light, and Dark appearance modes; search; automatic scroll loading; optional numbered pagination; multi-collection assignments; Ctrl/Command-click and Shift-click range selection; drag-and-drop assignment; and bulk add, remove, uncategorize, or delete actions.
+Native features include collection creation, rename, movement and deletion; Etch drag-and-drop collection ordering; media uploads and permanent deletion from either the library or attachment modal; uniform edge-to-edge image previews; an adjustable 180–400 pixel card grid with a 240-pixel default; Auto, Light, and Dark appearance modes; search; automatic scroll loading; optional numbered pagination; multi-collection assignments; Ctrl/Command-click and Shift-click range selection; drag-and-drop assignment; and bulk add, remove, uncategorize, or delete actions.
 
 Etch Collections loads additional media automatically as you scroll. Administrators who prefer page controls can enable numbered pagination under Media > Media Bridge.
 
@@ -100,6 +100,8 @@ Deactivating or deleting Media Bridge preserves its settings and bridge metadata
 
 The deactivation option supports managed environments where plugins are removed through a deployment workflow rather than the WordPress Plugins screen. The deployment must run WordPress's deactivation hook before removing the plugin files; once those files are gone, Media Bridge cannot execute cleanup code.
 
+On multisite, network administrators can configure off-by-default network-wide cleanup overrides under Network Admin > Settings > Media Bridge. A network override can clean Media Bridge-owned records across every site during network deactivation or plugin deletion, regardless of individual site choices. Site-level deactivation continues to follow that site’s local setting.
+
 Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery shortcodes, and their Etch builder passthrough from rendering. Saved block and shortcode content remains in WordPress and renders again after the plugin is reactivated or reinstalled.
 
 == Screenshots ==
@@ -117,6 +119,10 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 
 == Upgrade Notice ==
 
+= 1.5.3 =
+
+Adds multisite cleanup overrides and collection reordering, including reliable Option/Alt+Arrow keyboard movement.
+
 = 1.5.2 =
 
 Adds opt-in cleanup on deactivation or deletion, parent collection count display options, and removal-impact guidance.
@@ -126,6 +132,16 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 1.5.3 =
+
+* Adds off-by-default Network Admin cleanup overrides for network deactivation and plugin deletion.
+* Keeps site-level deactivation governed by each site’s local setting unless a network-wide action invokes an enabled override.
+* Adds icon-free, Etch-style drag-and-drop collection reordering in the native media workspace.
+* Adds an accessible Alt+Up/Down keyboard alternative for reordering sibling collections.
+* Keeps keyboard focus on a selected collection after its media reloads so Option/Alt+Arrow movement remains available.
+* Preserves Etch’s drag-and-drop collection sequence in the native media workspace and gallery collection selectors.
+* Keeps collection groups alphabetical by default while preserving custom sequences during native create, rename, move, and delete actions.
 
 = 1.5.2 =
 
