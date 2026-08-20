@@ -78,6 +78,8 @@ final class Admin {
 			'manager_label'    => $manager_label,
 			'default_media_screen' => empty( $input['default_media_screen'] ) ? 0 : 1,
 			'collection_gallery' => empty( $input['collection_gallery'] ) ? 0 : 1,
+			'delete_data_on_deactivation' => empty( $input['delete_data_on_deactivation'] ) ? 0 : 1,
+			'delete_data_on_uninstall' => empty( $input['delete_data_on_uninstall'] ) ? 0 : 1,
 			'deep_folder_mode' => 'nearest_parent',
 		);
 	}
@@ -156,30 +158,11 @@ final class Admin {
 			</nav>
 
 			<?php if ( 'settings' === $active_tab ) : ?>
+			<form action="options.php" method="post">
+				<?php settings_fields( 'uplink_mbe_settings_group' ); ?>
 			<div class="uplink-mbe-grid">
-				<section class="uplink-mbe-card uplink-mbe-status-card">
-					<div>
-						<span class="uplink-mbe-eyebrow"><?php esc_html_e( 'Bridge status', 'media-bridge-for-etch' ); ?></span>
-						<h2><?php echo $connected ? ( $native ? esc_html__( 'Ready', 'media-bridge-for-etch' ) : esc_html__( 'Connected', 'media-bridge-for-etch' ) ) : esc_html__( 'Needs attention', 'media-bridge-for-etch' ); ?></h2>
-					</div>
-					<span class="uplink-mbe-status <?php echo $connected ? 'is-connected' : 'is-disconnected'; ?>" role="status" aria-live="polite"><?php echo $connected ? esc_html__( 'Active', 'media-bridge-for-etch' ) : esc_html__( 'Inactive', 'media-bridge-for-etch' ); ?></span>
-					<dl class="uplink-mbe-stats">
-						<div><dt><?php esc_html_e( 'Version', 'media-bridge-for-etch' ); ?></dt><dd><?php echo esc_html( UPLINK_MBE_VERSION ); ?></dd></div>
-						<div><dt><?php esc_html_e( 'Etch', 'media-bridge-for-etch' ); ?></dt><dd><?php echo $etch_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
-						<?php if ( $native ) : ?>
-							<div><dt><?php esc_html_e( 'Mode', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Native Etch Collections', 'media-bridge-for-etch' ); ?></dd></div>
-							<div><dt><?php esc_html_e( 'Third-party folders', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Not required', 'media-bridge-for-etch' ); ?></dd></div>
-						<?php else : ?>
-							<div><dt><?php echo esc_html( $external->label() ); ?></dt><dd><?php echo $ext_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
-							<div><dt><?php esc_html_e( 'Conflict policy', 'media-bridge-for-etch' ); ?></dt><dd><?php echo esc_html( $this->conflict_label( $settings['conflict_mode'], $external->label() ) ); ?></dd></div>
-						<?php endif; ?>
-					</dl>
-				</section>
-
 				<section class="uplink-mbe-card">
 					<h2><?php esc_html_e( 'Media organization mode', 'media-bridge-for-etch' ); ?></h2>
-					<form action="options.php" method="post">
-						<?php settings_fields( 'uplink_mbe_settings_group' ); ?>
 						<label for="uplink-mbe-provider"><?php esc_html_e( 'Mode', 'media-bridge-for-etch' ); ?></label>
 						<select id="uplink-mbe-provider" name="uplink_mbe_settings[provider]">
 							<option value="native" <?php selected( $settings['provider'], 'native' ); ?>><?php esc_html_e( 'Etch Collections — no third-party plugin', 'media-bridge-for-etch' ); ?></option>
@@ -266,9 +249,45 @@ final class Admin {
 						<p class="description uplink-mbe-warning"><?php esc_html_e( 'Disabled by default. When enabled, deleting a mapped folder deletes its counterpart.', 'media-bridge-for-etch' ); ?></p>
 						<?php endif; ?>
 						<?php submit_button(); ?>
-					</form>
 				</section>
+
+				<div class="uplink-mbe-sidebar">
+					<section class="uplink-mbe-card uplink-mbe-status-card">
+						<div>
+							<span class="uplink-mbe-eyebrow"><?php esc_html_e( 'Bridge status', 'media-bridge-for-etch' ); ?></span>
+							<h2><?php echo $connected ? ( $native ? esc_html__( 'Ready', 'media-bridge-for-etch' ) : esc_html__( 'Connected', 'media-bridge-for-etch' ) ) : esc_html__( 'Needs attention', 'media-bridge-for-etch' ); ?></h2>
+						</div>
+						<span class="uplink-mbe-status <?php echo $connected ? 'is-connected' : 'is-disconnected'; ?>" role="status" aria-live="polite"><?php echo $connected ? esc_html__( 'Active', 'media-bridge-for-etch' ) : esc_html__( 'Inactive', 'media-bridge-for-etch' ); ?></span>
+						<dl class="uplink-mbe-stats">
+							<div><dt><?php esc_html_e( 'Version', 'media-bridge-for-etch' ); ?></dt><dd><?php echo esc_html( UPLINK_MBE_VERSION ); ?></dd></div>
+							<div><dt><?php esc_html_e( 'Etch', 'media-bridge-for-etch' ); ?></dt><dd><?php echo $etch_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
+							<?php if ( $native ) : ?>
+								<div><dt><?php esc_html_e( 'Mode', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Native Etch Collections', 'media-bridge-for-etch' ); ?></dd></div>
+								<div><dt><?php esc_html_e( 'Third-party folders', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Not required', 'media-bridge-for-etch' ); ?></dd></div>
+							<?php else : ?>
+								<div><dt><?php echo esc_html( $external->label() ); ?></dt><dd><?php echo $ext_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
+								<div><dt><?php esc_html_e( 'Conflict policy', 'media-bridge-for-etch' ); ?></dt><dd><?php echo esc_html( $this->conflict_label( $settings['conflict_mode'], $external->label() ) ); ?></dd></div>
+							<?php endif; ?>
+						</dl>
+					</section>
+
+					<section class="uplink-mbe-card uplink-mbe-cleanup-card" aria-labelledby="uplink-mbe-cleanup-title">
+						<h2 id="uplink-mbe-cleanup-title"><?php esc_html_e( 'Data cleanup', 'media-bridge-for-etch' ); ?></h2>
+						<input type="hidden" name="uplink_mbe_settings[delete_data_on_deactivation]" value="0">
+						<label class="uplink-mbe-toggle"><input type="checkbox" id="uplink-mbe-delete-data-on-deactivation" name="uplink_mbe_settings[delete_data_on_deactivation]" value="1" aria-describedby="uplink-mbe-delete-data-on-deactivation-description" <?php checked( $settings['delete_data_on_deactivation'] ); ?>><span><?php esc_html_e( 'Delete Media Bridge data when the plugin is deactivated', 'media-bridge-for-etch' ); ?></span></label>
+						<p class="description uplink-mbe-warning" id="uplink-mbe-delete-data-on-deactivation-description"><?php esc_html_e( 'Disabled by default. When enabled, WordPress deactivation removes Media Bridge settings, synchronization history, and bridge mapping metadata. Collections, folder assignments, media records, and files are always preserved. Removing plugin files without first running the WordPress deactivation hook cannot trigger cleanup.', 'media-bridge-for-etch' ); ?></p>
+						<input type="hidden" name="uplink_mbe_settings[delete_data_on_uninstall]" value="0">
+						<label class="uplink-mbe-toggle"><input type="checkbox" id="uplink-mbe-delete-data-on-uninstall" name="uplink_mbe_settings[delete_data_on_uninstall]" value="1" aria-describedby="uplink-mbe-delete-data-on-uninstall-description" <?php checked( $settings['delete_data_on_uninstall'] ); ?>><span><?php esc_html_e( 'Delete Media Bridge data when the plugin is deleted', 'media-bridge-for-etch' ); ?></span></label>
+						<p class="description uplink-mbe-warning" id="uplink-mbe-delete-data-on-uninstall-description"><?php esc_html_e( 'Disabled by default. When enabled, deleting Media Bridge through WordPress removes its settings, synchronization history, and bridge mapping metadata. Collections, folder assignments, media records, and files are always preserved.', 'media-bridge-for-etch' ); ?></p>
+						<div class="uplink-mbe-uninstall-impact" role="note" aria-labelledby="uplink-mbe-uninstall-impact-title">
+							<h3 id="uplink-mbe-uninstall-impact-title"><?php esc_html_e( 'Before deactivating or deleting Media Bridge', 'media-bridge-for-etch' ); ?></h3>
+							<p><?php esc_html_e( 'Collection Gallery blocks, gallery shortcodes, and their Etch builder passthrough stop rendering while the plugin is inactive or deleted. Their saved block and shortcode content is preserved and will render again after Media Bridge is reactivated or reinstalled.', 'media-bridge-for-etch' ); ?></p>
+						</div>
+						<p class="submit"><button type="submit" class="button button-secondary"><?php esc_html_e( 'Save cleanup settings', 'media-bridge-for-etch' ); ?></button></p>
+					</section>
+				</div>
 			</div>
+			</form>
 
 			<?php if ( $native ) : ?>
 			<section class="uplink-mbe-card uplink-mbe-tools">

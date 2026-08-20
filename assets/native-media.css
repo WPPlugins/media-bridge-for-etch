@@ -524,10 +524,16 @@ body.uplink-mbe-upload-only .media-frame-content {
 	background: var(--mbe-surface);
 	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 	margin-block-end: 1rem;
-	border-radius: 1rem;
+	border-radius: 10px;
 	border: 1px solid var(--mbe-border);
-	corner-shape: squircle;
 	overflow: clip;
+}
+
+@supports (corner-shape: squircle) {
+	.uplink-mbe-library-drawer {
+		border-radius: 1rem;
+		corner-shape: squircle;
+	}
 }
 
 .uplink-mbe-library-drawer-bar {

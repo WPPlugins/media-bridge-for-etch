@@ -23,16 +23,15 @@
 	margin: 20px 0;
 }
 
-.uplink-mbe-grid .uplink-mbe-card {
+.uplink-mbe-grid > .uplink-mbe-card,
+.uplink-mbe-sidebar > .uplink-mbe-card {
 	margin: 0;
 }
 
-.uplink-mbe-grid > .uplink-mbe-card:not(.uplink-mbe-status-card) {
-	order: 1;
-}
-
-.uplink-mbe-grid > .uplink-mbe-status-card {
-	order: 2;
+.uplink-mbe-sidebar {
+	display: grid;
+	align-content: start;
+	gap: 20px;
 }
 
 .uplink-mbe-tabs {
@@ -213,6 +212,26 @@
 
 .uplink-mbe-warning {
 	color: #8a2424;
+}
+
+.uplink-mbe-uninstall-impact {
+	margin: 18px 0 12px;
+	padding: 12px 14px;
+	border: 1px solid #996800;
+	border-left-width: 4px;
+	border-radius: 4px;
+	background: #fcf9e8;
+	color: #1d2327;
+}
+
+.uplink-mbe-uninstall-impact h3 {
+	margin: 0 0 6px;
+	color: inherit;
+	font-size: 14px;
+}
+
+.uplink-mbe-uninstall-impact p {
+	margin: 0;
 }
 
 .uplink-mbe-tools,

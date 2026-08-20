@@ -185,6 +185,8 @@ final class Plugin {
 			'manager_label'    => 'Etch Collections',
 			'default_media_screen' => 0,
 			'collection_gallery' => 1,
+			'delete_data_on_deactivation' => 0,
+			'delete_data_on_uninstall' => 0,
 			'deep_folder_mode' => 'nearest_parent',
 		);
 	}

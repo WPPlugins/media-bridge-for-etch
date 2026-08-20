@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.5.1
+Stable tag: 1.5.2
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -94,6 +94,14 @@ Media Bridge uses WordPress capabilities rather than maintaining a separate role
 
 The WordPress Command Palette follows the same rules. Users with upload_files can open the manager command while native mode is active. Only users with manage_options can see and open the Media Bridge settings command.
 
+== Data retention and removal ==
+
+Deactivating or deleting Media Bridge preserves its settings and bridge metadata by default. Administrators can independently opt into cleanup on deactivation or deletion under Media > Media Bridge. Cleanup removes Media Bridge settings, synchronization history, legacy options, and bridge-specific mapping metadata. Etch Collections, third-party folders, attachment assignments, media records, and files are always preserved.
+
+The deactivation option supports managed environments where plugins are removed through a deployment workflow rather than the WordPress Plugins screen. The deployment must run WordPress's deactivation hook before removing the plugin files; once those files are gone, Media Bridge cannot execute cleanup code.
+
+Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery shortcodes, and their Etch builder passthrough from rendering. Saved block and shortcode content remains in WordPress and renders again after the plugin is reactivated or reinstalled.
+
 == Screenshots ==
 
 1. The native Etch Collections media workspace with collection filtering, adjustable thumbnail sizing, bulk selection tools, and dark appearance.
@@ -109,11 +117,24 @@ The WordPress Command Palette follows the same rules. Users with upload_files ca
 
 == Upgrade Notice ==
 
+= 1.5.2 =
+
+Adds opt-in cleanup on deactivation or deletion, parent collection count display options, and removal-impact guidance.
+
 = 1.5.1 =
 
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 1.5.2 =
+
+* Adds an off-by-default setting to remove Media Bridge settings, logs, legacy options, and mapping metadata during uninstall.
+* Adds a separate off-by-default cleanup setting for managed environments that deactivate plugins before removing their files through deployment.
+* Preserves Etch Collections, third-party folders, attachment assignments, media records, and files during cleanup.
+* Adds a prominent warning that gallery blocks, shortcodes, and the Etch passthrough require Media Bridge to remain active.
+* Adds direct, cumulative, and direct/total parent collection count display options.
+* Adds a broadly supported 10-pixel drawer radius with progressive squircle enhancement.
 
 = 1.5.1 =
 
