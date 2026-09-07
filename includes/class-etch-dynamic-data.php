@@ -78,7 +78,15 @@ final class Etch_Dynamic_Data {
 		self::delete_global_caches();
 	}
 
-	public function invalidate_attachment_meta( int $meta_id, int $object_id, string $meta_key, mixed $meta_value = null ): void {
+	/**
+	 * Invalidate EXIF caches when WordPress changes attachment metadata.
+	 *
+	 * WordPress passes one metadata ID to the added and updated hooks, but an
+	 * array of metadata IDs to the deleted hook.
+	 *
+	 * @param int|int[] $meta_id Metadata ID or deleted metadata IDs.
+	 */
+	public function invalidate_attachment_meta( int|array $meta_id, int $object_id, string $meta_key, mixed $meta_value = null ): void {
 		unset( $meta_id, $meta_value );
 		if ( in_array( $meta_key, array( '_wp_attachment_metadata', '_wp_attached_file', '_wp_attachment_image_alt' ), true ) && 'attachment' === get_post_type( $object_id ) ) {
 			$this->invalidate_attachment( $object_id );
