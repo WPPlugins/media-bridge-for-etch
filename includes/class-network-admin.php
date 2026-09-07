@@ -30,7 +30,7 @@ final class Network_Admin {
 			return;
 		}
 
-		wp_enqueue_style( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.css', array(), UPLINK_MBE_VERSION );
+		wp_enqueue_style( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.css', array(), UPLINK_MBE_ASSET_VERSION );
 	}
 
 	public static function sanitize( mixed $input ): array {

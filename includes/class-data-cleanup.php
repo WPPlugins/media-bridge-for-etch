@@ -121,6 +121,8 @@ final class Data_Cleanup {
 		foreach ( $options as $option ) {
 			delete_option( $option );
 		}
+		delete_transient( 'uplink_mbe_etch_exif_without_gps' );
+		delete_transient( 'uplink_mbe_etch_exif_with_gps' );
 
 		$term_meta_keys = array(
 			'_mbe_map_etch',

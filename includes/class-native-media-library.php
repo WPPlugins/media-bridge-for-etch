@@ -8,10 +8,16 @@ final class Native_Media_Library {
 	private const PAGE_SLUG = 'etch-collections';
 	private const NONCE     = 'uplink_mbe_native_media';
 	private const PAGE_SIZE = 40;
+	private const HEALTH_TRANSIENT = 'uplink_mbe_media_health_v1';
 	private Provider_Interface $etch;
 
-	public function __construct( Provider_Interface $etch ) {
+	public function __construct( Provider_Interface $etch, bool $register_admin_ui = true ) {
 		$this->etch = $etch;
+		add_filter( 'uplink_mbe_execute_media_command', array( $this, 'execute_media_command' ), 10, 2 );
+
+		if ( ! $register_admin_ui ) {
+			return;
+		}
 
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
@@ -24,7 +30,11 @@ final class Native_Media_Library {
 		add_action( 'wp_ajax_uplink_mbe_assign_media', array( $this, 'ajax_assign_media' ) );
 		add_action( 'wp_ajax_uplink_mbe_update_attachment', array( $this, 'ajax_update_attachment' ) );
 		add_action( 'wp_ajax_uplink_mbe_attachment_usage', array( $this, 'ajax_attachment_usage' ) );
+		add_action( 'wp_ajax_uplink_mbe_media_health', array( $this, 'ajax_media_health' ) );
 		add_action( 'wp_ajax_uplink_mbe_delete_media', array( $this, 'ajax_delete_media' ) );
+		add_action( 'add_attachment', array( $this, 'invalidate_media_health' ) );
+		add_action( 'edit_attachment', array( $this, 'invalidate_media_health' ) );
+		add_action( 'delete_attachment', array( $this, 'invalidate_media_health' ) );
 	}
 
 	public function media_modal_assets(): void {
@@ -33,9 +43,9 @@ final class Native_Media_Library {
 		}
 		$manager_label = $this->manager_label();
 
-		wp_enqueue_style( 'uplink-mbe-media-modal', UPLINK_MBE_URL . 'assets/media-modal.css', array( 'media-views' ), UPLINK_MBE_VERSION );
+		wp_enqueue_style( 'uplink-mbe-media-modal', UPLINK_MBE_URL . 'assets/media-modal.css', array( 'media-views' ), UPLINK_MBE_ASSET_VERSION );
 		wp_add_inline_style( 'uplink-mbe-media-modal', $this->custom_color_css( true ) );
-		wp_enqueue_script( 'uplink-mbe-media-modal', UPLINK_MBE_URL . 'assets/media-modal.js', array( 'media-views', 'wp-util' ), UPLINK_MBE_VERSION, true );
+		wp_enqueue_script( 'uplink-mbe-media-modal', UPLINK_MBE_URL . 'assets/media-modal.js', array( 'media-views', 'wp-util' ), UPLINK_MBE_ASSET_VERSION, true );
 		wp_localize_script(
 			'uplink-mbe-media-modal',
 			'uplinkMbeMediaModal',
@@ -43,6 +53,7 @@ final class Native_Media_Library {
 				'ajaxUrl'    => admin_url( 'admin-ajax.php' ),
 				'nonce'      => wp_create_nonce( self::NONCE ),
 				'altIconUrl' => UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg',
+				'exifIconUrl' => UPLINK_MBE_URL . 'assets/camera-lens-stroke-sharp.svg',
 				'appearance' => Plugin::settings()['appearance'],
 				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
 				'defaultMediaScreen' => ! empty( Plugin::settings()['default_media_screen'] ),
@@ -52,6 +63,18 @@ final class Native_Media_Library {
 					'collections'    => __( 'Collections', 'media-bridge-for-etch' ),
 					'expandCollection' => __( 'Expand collection', 'media-bridge-for-etch' ),
 					'altTextPresent' => __( 'Alt text provided', 'media-bridge-for-etch' ),
+					'exifAvailable' => __( 'EXIF data available', 'media-bridge-for-etch' ),
+					'attachmentDetails' => __( 'Attachment details', 'media-bridge-for-etch' ),
+					'close'          => __( 'Close', 'media-bridge-for-etch' ),
+					'previousAttachment' => __( 'Previous attachment', 'media-bridge-for-etch' ),
+					'nextAttachment' => __( 'Next attachment', 'media-bridge-for-etch' ),
+					'title'          => __( 'Title', 'media-bridge-for-etch' ),
+					'altText'        => __( 'Alternative text', 'media-bridge-for-etch' ),
+					'decorative'     => __( 'Decorative', 'media-bridge-for-etch' ),
+					'caption'        => __( 'Caption', 'media-bridge-for-etch' ),
+					'description'    => __( 'Description', 'media-bridge-for-etch' ),
+					'saveChanges'    => __( 'Save changes', 'media-bridge-for-etch' ),
+					'saved'          => __( 'Attachment saved.', 'media-bridge-for-etch' ),
 					'empty'          => __( 'No media found in this collection.', 'media-bridge-for-etch' ),
 					/* translators: %s is the administrator-defined media manager label. */
 					'error'          => sprintf( __( 'The %s library could not be loaded.', 'media-bridge-for-etch' ), $manager_label ),
@@ -60,14 +83,30 @@ final class Native_Media_Library {
 					'instructions'   => __( 'Choose a collection, then select one or more media items for the current field.', 'media-bridge-for-etch' ),
 					'loading'        => __( 'Loading media…', 'media-bridge-for-etch' ),
 					'allDates'       => __( 'All dates', 'media-bridge-for-etch' ),
+					'all'            => __( 'All', 'media-bridge-for-etch' ),
 					'allExtensions'  => __( 'All extensions', 'media-bridge-for-etch' ),
 					'allTypes'       => __( 'All media items', 'media-bridge-for-etch' ),
 					'audio'          => __( 'Audio', 'media-bridge-for-etch' ),
-					'clearFilters'   => __( 'Clear filters', 'media-bridge-for-etch' ),
+					'clearFilters'   => __( 'Clear all', 'media-bridge-for-etch' ),
 					'documents'      => __( 'Documents', 'media-bridge-for-etch' ),
 					'filterByDate'   => __( 'Filter by upload date', 'media-bridge-for-etch' ),
 					'filterByExtension' => __( 'Filter by file extension', 'media-bridge-for-etch' ),
 					'filterByType'   => __( 'Filter by type', 'media-bridge-for-etch' ),
+					'filter'         => __( 'Filter', 'media-bridge-for-etch' ),
+					'mediaType'      => __( 'Media type', 'media-bridge-for-etch' ),
+					'mimeSubtype'    => __( 'MIME subtype', 'media-bridge-for-etch' ),
+					'uploadedBy'     => __( 'Uploaded by', 'media-bridge-for-etch' ),
+					'attachmentStatus' => __( 'Attachment status', 'media-bridge-for-etch' ),
+					'attached'       => __( 'Attached', 'media-bridge-for-etch' ),
+					'unattached'     => __( 'Unattached', 'media-bridge-for-etch' ),
+					'uploadedFrom'   => __( 'Uploaded from', 'media-bridge-for-etch' ),
+					'uploadedTo'     => __( 'Uploaded to', 'media-bridge-for-etch' ),
+					'widthPixels'    => __( 'Width (px)', 'media-bridge-for-etch' ),
+					'heightPixels'   => __( 'Height (px)', 'media-bridge-for-etch' ),
+					'fileSizeMb'     => __( 'File size (MB)', 'media-bridge-for-etch' ),
+					'minimum'        => __( 'Minimum', 'media-bridge-for-etch' ),
+					'maximum'        => __( 'Maximum', 'media-bridge-for-etch' ),
+					'missingAltText' => __( 'Missing alt text', 'media-bridge-for-etch' ),
 					'images'         => __( 'Images', 'media-bridge-for-etch' ),
 					'search'         => __( 'Search media', 'media-bridge-for-etch' ),
 					/* translators: %s is the administrator-defined media manager label. */
@@ -109,9 +148,9 @@ final class Native_Media_Library {
 		}
 
 		wp_enqueue_media();
-		wp_enqueue_style( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.css', array(), UPLINK_MBE_VERSION );
+		wp_enqueue_style( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.css', array(), UPLINK_MBE_ASSET_VERSION );
 		wp_add_inline_style( 'uplink-mbe-native-media', $this->custom_color_css() );
-		wp_enqueue_script( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.js', array( 'media-editor' ), UPLINK_MBE_VERSION, true );
+		wp_enqueue_script( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.js', array( 'media-editor' ), UPLINK_MBE_ASSET_VERSION, true );
 
 		$taxonomy        = get_taxonomy( $this->etch->taxonomy() );
 		$gallery_enabled = ! empty( Plugin::settings()['collection_gallery'] );
@@ -122,6 +161,7 @@ final class Native_Media_Library {
 				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
 				'nonce'        => wp_create_nonce( self::NONCE ),
 				'altIconUrl'   => UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg',
+				'exifIconUrl'  => UPLINK_MBE_URL . 'assets/camera-lens-stroke-sharp.svg',
 				'pageSize'     => self::PAGE_SIZE,
 				'pagination'   => ! empty( Plugin::settings()['native_pagination'] ),
 				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
@@ -133,8 +173,9 @@ final class Native_Media_Library {
 					'add'                  => __( 'Add to collection', 'media-bridge-for-etch' ),
 					'allMedia'             => __( 'All media', 'media-bridge-for-etch' ),
 					'attachmentDetails'    => __( 'Attachment details', 'media-bridge-for-etch' ),
-					'altSaved'             => __( 'Alt text saved.', 'media-bridge-for-etch' ),
+					'altSaved'             => __( 'Attachment saved.', 'media-bridge-for-etch' ),
 					'altTextPresent'       => __( 'Alt text provided', 'media-bridge-for-etch' ),
+					'exifAvailable'        => __( 'EXIF data available', 'media-bridge-for-etch' ),
 					'attachedToContent'    => __( 'Attached to content', 'media-bridge-for-etch' ),
 					'attachmentSaved'      => __( 'Attachment changes saved.', 'media-bridge-for-etch' ),
 					'clear'                => __( 'Move to Uncategorized', 'media-bridge-for-etch' ),
@@ -166,12 +207,8 @@ final class Native_Media_Library {
 					'editCollection'       => __( 'Edit collection', 'media-bridge-for-etch' ),
 					'expandCollection'     => __( 'Expand collection', 'media-bridge-for-etch' ),
 					'collapseCollection'   => __( 'Collapse collection', 'media-bridge-for-etch' ),
-					'closeDrawer'          => __( 'Close filters and collection actions', 'media-bridge-for-etch' ),
-					'editFullDetails'      => __( 'Edit full attachment details', 'media-bridge-for-etch' ),
 					'empty'                => __( 'No media found in this view.', 'media-bridge-for-etch' ),
 					'error'                => __( 'Something went wrong. Please try again.', 'media-bridge-for-etch' ),
-					'filterActive'         => __( 'filter active', 'media-bridge-for-etch' ),
-					'filtersActive'        => __( 'filters active', 'media-bridge-for-etch' ),
 					'loading'              => __( 'Loading media…', 'media-bridge-for-etch' ),
 					'loadingMore'          => __( 'Loading more media…', 'media-bridge-for-etch' ),
 					'checkingUsage'        => __( 'Checking usage…', 'media-bridge-for-etch' ),
@@ -182,26 +219,40 @@ final class Native_Media_Library {
 					'newSubcollection'     => __( 'New sub-collection', 'media-bridge-for-etch' ),
 					'nextAttachment'       => __( 'Next attachment', 'media-bridge-for-etch' ),
 					'noParent'             => __( 'Top level', 'media-bridge-for-etch' ),
-					'openDrawer'           => __( 'Open filters and collection actions', 'media-bridge-for-etch' ),
-					'pinDrawer'            => __( 'Pin drawer open', 'media-bridge-for-etch' ),
-					'unpinDrawer'          => __( 'Unpin drawer', 'media-bridge-for-etch' ),
 					'parentCollection'     => __( 'Parent collection', 'media-bridge-for-etch' ),
 					'previousAttachment'   => __( 'Previous attachment', 'media-bridge-for-etch' ),
 					'fileType'             => __( 'File type', 'media-bridge-for-etch' ),
-					'finishUpload'         => __( 'Add uploaded media', 'media-bridge-for-etch' ),
+					'finishUpload'         => __( 'Add media', 'media-bridge-for-etch' ),
 					'remove'               => __( 'Remove from collection', 'media-bridge-for-etch' ),
 					'reorderInstructions'  => __( 'Drag to reorder, or press Alt plus the Up or Down arrow key.', 'media-bridge-for-etch' ),
 					'orderSaved'           => __( 'Collection order saved.', 'media-bridge-for-etch' ),
 					'saveCollection'       => __( 'Collection saved.', 'media-bridge-for-etch' ),
 					'saveAltText'          => __( 'Save changes', 'media-bridge-for-etch' ),
-					'searchActive'         => __( 'search active', 'media-bridge-for-etch' ),
 					'selectMedia'          => __( 'Select', 'media-bridge-for-etch' ),
 					'selected'             => __( 'selected', 'media-bridge-for-etch' ),
 					'selectHelp'           => __( 'Select this item. Shift-click to select a range.', 'media-bridge-for-etch' ),
 					'uncategorized'        => __( 'Uncategorized', 'media-bridge-for-etch' ),
-					'upload'               => __( 'Upload media', 'media-bridge-for-etch' ),
+					'upload'               => __( 'Select or Upload Media', 'media-bridge-for-etch' ),
 					'gridView'             => __( 'Grid view', 'media-bridge-for-etch' ),
 					'listView'             => __( 'List view', 'media-bridge-for-etch' ),
+					'masonryView'          => __( 'Masonry view', 'media-bridge-for-etch' ),
+					'allIssues'            => __( 'All issues', 'media-bridge-for-etch' ),
+					'allIssuesDescription' => __( 'Media with one or more health issues.', 'media-bridge-for-etch' ),
+					'brokenFile'           => __( 'Broken file', 'media-bridge-for-etch' ),
+					'brokenFileDescription' => __( 'The attachment file is missing, unreadable, or empty.', 'media-bridge-for-etch' ),
+					'missingAlt'           => __( 'Missing alt text', 'media-bridge-for-etch' ),
+					'missingAltDescription' => __( 'Images without alt text that are not marked as decorative.', 'media-bridge-for-etch' ),
+					'missingSizes'         => __( 'Missing image sizes', 'media-bridge-for-etch' ),
+					'missingSizesDescription' => __( 'Images missing one or more sizes registered with WordPress.', 'media-bridge-for-etch' ),
+					'oversized'            => __( 'Oversized', 'media-bridge-for-etch' ),
+					'oversizedDescription' => __( 'Size limits: images 1 MB, fonts 0.5 MB, documents 5 MB, audio 10 MB, and video 50 MB.', 'media-bridge-for-etch' ),
+					'obsoleteFormat'       => __( 'Obsolete format', 'media-bridge-for-etch' ),
+					'obsoleteFormatDescription' => __( 'BMP or TIFF media that should be converted to a modern web format.', 'media-bridge-for-etch' ),
+					'decorative'           => __( 'Decorative', 'media-bridge-for-etch' ),
+					'decorativeDescription' => __( 'Images intentionally marked as decorative.', 'media-bridge-for-etch' ),
+					'healthy'              => __( 'Healthy', 'media-bridge-for-etch' ),
+					'healthyDescription'   => __( 'Media with none of the file, metadata, size, or format issues checked here.', 'media-bridge-for-etch' ),
+					'scannedNow'           => __( 'Scanned just now', 'media-bridge-for-etch' ),
 					'galleryChoose'         => __( 'Choose a collection to preview its gallery.', 'media-bridge-for-etch' ),
 					'shortcodeCopied'       => __( 'Shortcode copied.', 'media-bridge-for-etch' ),
 				),
@@ -236,7 +287,7 @@ final class Native_Media_Library {
 					<h2 id="uplink-mbe-info-title"><?php echo esc_html( $about_label ); ?></h2>
 						<p class="uplink-mbe-version"><?php
 							/* translators: %s is the installed plugin version. */
-							printf( esc_html__( 'Media Bridge for Etch version %s', 'media-bridge-for-etch' ), esc_html( UPLINK_MBE_VERSION ) );
+							printf( esc_html__( 'Uplink Media Bridge for Etch version %s', 'media-bridge-for-etch' ), esc_html( UPLINK_MBE_VERSION ) );
 						?></p>
 						<p><?php echo esc_html( $info_description ); ?></p>
 						<p><?php esc_html_e( 'Open an image to review its details. Use the footer checkbox, Ctrl/Command-click to select individual images, or Shift-click to select a range for bulk actions.', 'media-bridge-for-etch' ); ?></p>
@@ -245,14 +296,14 @@ final class Native_Media_Library {
 				</div>
 				<div class="uplink-mbe-native-heading-actions">
 					<?php if ( $gallery_enabled ) : ?>
-						<button type="button" class="button" id="uplink-mbe-create-gallery" disabled><?php esc_html_e( 'Create gallery', 'media-bridge-for-etch' ); ?></button>
+						<button type="button" class="uplink-mbe-icon-button" id="uplink-mbe-create-gallery" aria-label="<?php esc_attr_e( 'Create gallery', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Create gallery', 'media-bridge-for-etch' ); ?>" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="m7 15 3-3 3 3 2-2 3 3"></path><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="M18 2v4M16 4h4"></path></svg></button>
 					<?php endif; ?>
 					<?php if ( current_user_can( 'upload_files' ) ) : ?>
-						<button type="button" class="button button-primary" id="uplink-mbe-upload-media"><?php esc_html_e( 'Upload media', 'media-bridge-for-etch' ); ?></button>
+						<button type="button" class="uplink-mbe-icon-button is-primary" id="uplink-mbe-upload-media" aria-label="<?php esc_attr_e( 'Upload media', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Upload media', 'media-bridge-for-etch' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4"></path><path d="m7 9 5-5 5 5"></path><path d="M5 14v5h14v-5"></path></svg></button>
 					<?php endif; ?>
 					<?php if ( $can_manage ) : ?>
-						<button type="button" class="button" id="uplink-mbe-new-collection"><?php esc_html_e( 'New collection', 'media-bridge-for-etch' ); ?></button>
-						<button type="button" class="button" id="uplink-mbe-manage-collections"><?php esc_html_e( 'Manage collections', 'media-bridge-for-etch' ); ?></button>
+						<button type="button" class="uplink-mbe-icon-button" id="uplink-mbe-new-collection" aria-label="<?php esc_attr_e( 'New collection', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'New collection', 'media-bridge-for-etch' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z"></path><path d="M12 12v5M9.5 14.5h5"></path></svg></button>
+						<button type="button" class="uplink-mbe-icon-button" id="uplink-mbe-manage-collections" aria-label="<?php esc_attr_e( 'Manage collections', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Manage collections', 'media-bridge-for-etch' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg></button>
 					<?php endif; ?>
 				</div>
 			</div>
@@ -264,56 +315,68 @@ final class Native_Media_Library {
 				<div id="uplink-mbe-native-toast" class="uplink-mbe-native-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 				<div class="uplink-mbe-native-shell" id="uplink-mbe-native-library">
 					<aside class="uplink-mbe-native-sidebar" aria-label="<?php esc_attr_e( 'Media collections', 'media-bridge-for-etch' ); ?>">
-						<h2><?php esc_html_e( 'Collections', 'media-bridge-for-etch' ); ?></h2>
-						<nav id="uplink-mbe-collection-tree"></nav>
+						<div class="uplink-mbe-library-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Media workspace', 'media-bridge-for-etch' ); ?>"><button type="button" id="uplink-mbe-library-tab" role="tab" aria-selected="true"><?php esc_html_e( 'Library', 'media-bridge-for-etch' ); ?></button><button type="button" id="uplink-mbe-health-tab" role="tab" aria-selected="false"><?php esc_html_e( 'Health', 'media-bridge-for-etch' ); ?> <span id="uplink-mbe-health-tab-count">0</span></button></div>
+						<div id="uplink-mbe-library-navigation"><h2><?php esc_html_e( 'Collections', 'media-bridge-for-etch' ); ?></h2><nav id="uplink-mbe-collection-tree"></nav></div>
+						<nav id="uplink-mbe-health-navigation" class="uplink-mbe-health-navigation" aria-label="<?php esc_attr_e( 'Media health filters', 'media-bridge-for-etch' ); ?>" hidden></nav>
+						<p id="uplink-mbe-health-description" class="uplink-mbe-health-description" role="status" aria-live="polite" hidden></p>
 					</aside>
 
 					<main class="uplink-mbe-native-content">
-						<section class="uplink-mbe-library-drawer" id="uplink-mbe-library-drawer">
+						<div class="uplink-mbe-health-summary" id="uplink-mbe-health-summary" hidden><strong><?php esc_html_e( 'Media health', 'media-bridge-for-etch' ); ?></strong><div class="uplink-mbe-health-progress"><span id="uplink-mbe-health-progress-bar"></span></div><span id="uplink-mbe-health-status"></span><button type="button" class="uplink-mbe-toolbar-button" id="uplink-mbe-health-rescan" aria-label="<?php esc_attr_e( 'Rescan media health', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Rescan media health', 'media-bridge-for-etch' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg></button></div>
+						<section class="uplink-mbe-library-drawer uplink-mbe-library-toolbar" id="uplink-mbe-library-drawer">
 							<div class="uplink-mbe-library-drawer-bar">
-								<button type="button" class="uplink-mbe-library-drawer-toggle" id="uplink-mbe-library-drawer-toggle" aria-expanded="false" aria-controls="uplink-mbe-library-drawer-panel" aria-label="<?php esc_attr_e( 'Open filters and collection actions', 'media-bridge-for-etch' ); ?>">
-									<span class="dashicons dashicons-filter" aria-hidden="true"></span>
-									<span><?php esc_html_e( 'Filters and collection actions', 'media-bridge-for-etch' ); ?></span>
+								<form id="uplink-mbe-media-search" role="search">
+									<label class="screen-reader-text" for="uplink-mbe-search-input"><?php esc_html_e( 'Search media', 'media-bridge-for-etch' ); ?></label>
+									<input type="search" id="uplink-mbe-search-input" placeholder="<?php esc_attr_e( 'Search', 'media-bridge-for-etch' ); ?>">
+									<button type="submit" class="uplink-mbe-toolbar-button" aria-label="<?php esc_attr_e( 'Search media', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Search media', 'media-bridge-for-etch' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></button>
+								</form>
+								<button type="button" class="uplink-mbe-toolbar-button uplink-mbe-library-drawer-toggle" id="uplink-mbe-library-drawer-toggle" aria-expanded="false" aria-controls="uplink-mbe-library-drawer-panel" aria-label="<?php esc_attr_e( 'Open filters', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Filter media', 'media-bridge-for-etch' ); ?>">
+									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z"></path></svg>
 									<span class="uplink-mbe-library-drawer-summary" id="uplink-mbe-library-drawer-summary" aria-live="polite"></span>
-									<span class="dashicons dashicons-arrow-down-alt2 uplink-mbe-library-drawer-arrow" aria-hidden="true"></span>
-								</button>
-								<button type="button" class="uplink-mbe-library-drawer-pin" id="uplink-mbe-library-drawer-pin" aria-label="<?php esc_attr_e( 'Pin drawer open', 'media-bridge-for-etch' ); ?>" aria-pressed="false" title="<?php esc_attr_e( 'Pin drawer open', 'media-bridge-for-etch' ); ?>">
-									<span class="dashicons dashicons-sticky" aria-hidden="true"></span>
 								</button>
 								<div class="uplink-mbe-view-switch" role="group" aria-label="<?php esc_attr_e( 'View mode', 'media-bridge-for-etch' ); ?>">
-									<button type="button" class="button uplink-mbe-view-button" id="uplink-mbe-list-view" aria-label="<?php esc_attr_e( 'List view', 'media-bridge-for-etch' ); ?>" aria-pressed="false"><span class="dashicons dashicons-list-view" aria-hidden="true"></span></button>
-									<button type="button" class="button uplink-mbe-view-button" id="uplink-mbe-grid-view" aria-label="<?php esc_attr_e( 'Grid view', 'media-bridge-for-etch' ); ?>" aria-pressed="true"><span class="dashicons dashicons-grid-view" aria-hidden="true"></span></button>
+									<button type="button" class="uplink-mbe-view-button" id="uplink-mbe-list-view" aria-label="<?php esc_attr_e( 'List view', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'List view', 'media-bridge-for-etch' ); ?>" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"></path><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg></button>
+									<button type="button" class="uplink-mbe-view-button" id="uplink-mbe-grid-view" aria-label="<?php esc_attr_e( 'Grid view', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Grid view', 'media-bridge-for-etch' ); ?>" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg></button>
+									<button type="button" class="uplink-mbe-view-button" id="uplink-mbe-masonry-view" aria-label="<?php esc_attr_e( 'Masonry view', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Masonry view', 'media-bridge-for-etch' ); ?>" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="5" rx="1"></rect><rect x="14" y="3" width="7" height="9" rx="1"></rect><rect x="3" y="11" width="8" height="10" rx="1"></rect><rect x="14" y="15" width="7" height="6" rx="1"></rect></svg></button>
 								</div>
+								<button type="button" class="uplink-mbe-toolbar-button" id="uplink-mbe-display-options-toggle" aria-expanded="false" aria-controls="uplink-mbe-display-options" aria-label="<?php esc_attr_e( 'Open display options', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Display options', 'media-bridge-for-etch' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg></button>
 							</div>
-							<div class="uplink-mbe-library-drawer-panel" id="uplink-mbe-library-drawer-panel" role="region" aria-label="<?php esc_attr_e( 'Filters and collection actions', 'media-bridge-for-etch' ); ?>" hidden>
+							<div class="uplink-mbe-library-drawer-panel uplink-mbe-toolbar-popover" id="uplink-mbe-library-drawer-panel" role="region" aria-label="<?php esc_attr_e( 'Media filters', 'media-bridge-for-etch' ); ?>" hidden>
+								<div class="uplink-mbe-popover-heading"><h3><?php esc_html_e( 'Filter', 'media-bridge-for-etch' ); ?></h3><div class="uplink-mbe-popover-heading-actions"><button type="button" class="button" id="uplink-mbe-clear-filters" disabled><?php esc_html_e( 'Clear all', 'media-bridge-for-etch' ); ?></button><button type="button" class="uplink-mbe-popover-close" data-filter-close aria-label="<?php esc_attr_e( 'Close filters', 'media-bridge-for-etch' ); ?>">&times;</button></div></div>
 								<div class="uplink-mbe-library-drawer-primary">
-									<form id="uplink-mbe-media-search" role="search">
-										<label class="screen-reader-text" for="uplink-mbe-search-input"><?php esc_html_e( 'Search media', 'media-bridge-for-etch' ); ?></label>
-										<input type="search" id="uplink-mbe-search-input" placeholder="<?php esc_attr_e( 'Search media…', 'media-bridge-for-etch' ); ?>">
-										<button type="submit" class="button"><?php esc_html_e( 'Search', 'media-bridge-for-etch' ); ?></button>
-									</form>
 									<div class="uplink-mbe-library-controls" aria-label="<?php esc_attr_e( 'Media display options', 'media-bridge-for-etch' ); ?>">
-									<label class="screen-reader-text" for="uplink-mbe-type-filter"><?php esc_html_e( 'Filter by type', 'media-bridge-for-etch' ); ?></label>
+									<label for="uplink-mbe-type-filter"><?php esc_html_e( 'Media type', 'media-bridge-for-etch' ); ?>
 									<select id="uplink-mbe-type-filter">
-										<option value=""><?php esc_html_e( 'All media items', 'media-bridge-for-etch' ); ?></option>
+										<option value=""><?php esc_html_e( 'All', 'media-bridge-for-etch' ); ?></option>
 										<option value="image"><?php esc_html_e( 'Images', 'media-bridge-for-etch' ); ?></option>
 										<option value="audio"><?php esc_html_e( 'Audio', 'media-bridge-for-etch' ); ?></option>
 										<option value="video"><?php esc_html_e( 'Video', 'media-bridge-for-etch' ); ?></option>
 										<option value="application"><?php esc_html_e( 'Documents', 'media-bridge-for-etch' ); ?></option>
-									</select>
-									<label class="screen-reader-text" for="uplink-mbe-extension-filter"><?php esc_html_e( 'Filter by file extension', 'media-bridge-for-etch' ); ?></label>
-									<select id="uplink-mbe-extension-filter" data-all-extensions="<?php esc_attr_e( 'All extensions', 'media-bridge-for-etch' ); ?>"><option value=""><?php esc_html_e( 'All extensions', 'media-bridge-for-etch' ); ?></option></select>
-									<label class="screen-reader-text" for="uplink-mbe-date-filter"><?php esc_html_e( 'Filter by date', 'media-bridge-for-etch' ); ?></label>
-									<select id="uplink-mbe-date-filter" data-all-dates="<?php esc_attr_e( 'All dates', 'media-bridge-for-etch' ); ?>"><option value=""><?php esc_html_e( 'All dates', 'media-bridge-for-etch' ); ?></option></select>
-									<button type="button" class="button" id="uplink-mbe-clear-filters" disabled><?php esc_html_e( 'Clear filters', 'media-bridge-for-etch' ); ?></button>
-									</div>
-									<div class="uplink-mbe-grid-size-control">
-										<label for="uplink-mbe-grid-size"><?php esc_html_e( 'Thumbnail size', 'media-bridge-for-etch' ); ?></label>
-										<input type="range" id="uplink-mbe-grid-size" min="180" max="400" step="10" value="240" aria-describedby="uplink-mbe-grid-size-value">
-										<output id="uplink-mbe-grid-size-value" for="uplink-mbe-grid-size">240px</output>
+									</select></label>
+									<label for="uplink-mbe-mime-filter"><?php esc_html_e( 'MIME subtype', 'media-bridge-for-etch' ); ?><select id="uplink-mbe-mime-filter" data-all-mime-types="<?php esc_attr_e( 'All', 'media-bridge-for-etch' ); ?>"><option value=""><?php esc_html_e( 'All', 'media-bridge-for-etch' ); ?></option></select></label>
+									<label for="uplink-mbe-uploader-filter"><?php esc_html_e( 'Uploaded by', 'media-bridge-for-etch' ); ?><select id="uplink-mbe-uploader-filter" data-all-uploaders="<?php esc_attr_e( 'All', 'media-bridge-for-etch' ); ?>"><option value=""><?php esc_html_e( 'All', 'media-bridge-for-etch' ); ?></option></select></label>
+									<label for="uplink-mbe-attachment-status-filter"><?php esc_html_e( 'Attachment status', 'media-bridge-for-etch' ); ?><select id="uplink-mbe-attachment-status-filter"><option value=""><?php esc_html_e( 'All', 'media-bridge-for-etch' ); ?></option><option value="attached"><?php esc_html_e( 'Attached', 'media-bridge-for-etch' ); ?></option><option value="unattached"><?php esc_html_e( 'Unattached', 'media-bridge-for-etch' ); ?></option></select></label>
+									<label for="uplink-mbe-uploaded-from-filter"><?php esc_html_e( 'Uploaded from', 'media-bridge-for-etch' ); ?><input type="date" id="uplink-mbe-uploaded-from-filter"></label>
+									<label for="uplink-mbe-uploaded-to-filter"><?php esc_html_e( 'Uploaded to', 'media-bridge-for-etch' ); ?><input type="date" id="uplink-mbe-uploaded-to-filter"></label>
+									<fieldset class="uplink-mbe-filter-range"><legend><?php esc_html_e( 'Width (px)', 'media-bridge-for-etch' ); ?></legend><div><input type="number" min="0" id="uplink-mbe-width-min-filter" placeholder="<?php esc_attr_e( 'Minimum', 'media-bridge-for-etch' ); ?>" aria-label="<?php esc_attr_e( 'Minimum width', 'media-bridge-for-etch' ); ?>"><input type="number" min="0" id="uplink-mbe-width-max-filter" placeholder="<?php esc_attr_e( 'Maximum', 'media-bridge-for-etch' ); ?>" aria-label="<?php esc_attr_e( 'Maximum width', 'media-bridge-for-etch' ); ?>"></div></fieldset>
+									<fieldset class="uplink-mbe-filter-range"><legend><?php esc_html_e( 'Height (px)', 'media-bridge-for-etch' ); ?></legend><div><input type="number" min="0" id="uplink-mbe-height-min-filter" placeholder="<?php esc_attr_e( 'Minimum', 'media-bridge-for-etch' ); ?>" aria-label="<?php esc_attr_e( 'Minimum height', 'media-bridge-for-etch' ); ?>"><input type="number" min="0" id="uplink-mbe-height-max-filter" placeholder="<?php esc_attr_e( 'Maximum', 'media-bridge-for-etch' ); ?>" aria-label="<?php esc_attr_e( 'Maximum height', 'media-bridge-for-etch' ); ?>"></div></fieldset>
+									<fieldset class="uplink-mbe-filter-range"><legend><?php esc_html_e( 'File size (MB)', 'media-bridge-for-etch' ); ?></legend><div><input type="number" min="0" step="0.1" id="uplink-mbe-file-size-min-filter" placeholder="<?php esc_attr_e( 'Minimum', 'media-bridge-for-etch' ); ?>" aria-label="<?php esc_attr_e( 'Minimum file size in megabytes', 'media-bridge-for-etch' ); ?>"><input type="number" min="0" step="0.1" id="uplink-mbe-file-size-max-filter" placeholder="<?php esc_attr_e( 'Maximum', 'media-bridge-for-etch' ); ?>" aria-label="<?php esc_attr_e( 'Maximum file size in megabytes', 'media-bridge-for-etch' ); ?>"></div></fieldset>
+									<label class="uplink-mbe-filter-toggle" for="uplink-mbe-missing-alt-filter"><span><?php esc_html_e( 'Missing alt text', 'media-bridge-for-etch' ); ?></span><input type="checkbox" id="uplink-mbe-missing-alt-filter"></label>
 									</div>
 								</div>
-								<div class="uplink-mbe-selection-tools" id="uplink-mbe-selection-tools" hidden>
+							</div>
+							<div class="uplink-mbe-toolbar-popover uplink-mbe-display-options" id="uplink-mbe-display-options" role="region" aria-label="<?php esc_attr_e( 'Display options', 'media-bridge-for-etch' ); ?>" hidden>
+								<div class="uplink-mbe-popover-heading"><h3><?php esc_html_e( 'Display', 'media-bridge-for-etch' ); ?></h3><button type="button" class="uplink-mbe-popover-close" data-display-close aria-label="<?php esc_attr_e( 'Close display options', 'media-bridge-for-etch' ); ?>">&times;</button></div>
+								<div class="uplink-mbe-grid-size-control"><label for="uplink-mbe-grid-size"><?php esc_html_e( 'Thumbnail size', 'media-bridge-for-etch' ); ?></label><input type="range" id="uplink-mbe-grid-size" min="180" max="400" step="10" value="240" aria-describedby="uplink-mbe-grid-size-value"><output id="uplink-mbe-grid-size-value" for="uplink-mbe-grid-size">240px</output></div>
+								<label class="uplink-mbe-display-toggle"><span><?php esc_html_e( 'File name', 'media-bridge-for-etch' ); ?></span><input type="checkbox" data-display-field="filename"></label>
+								<label class="uplink-mbe-display-toggle"><span><?php esc_html_e( 'Author', 'media-bridge-for-etch' ); ?></span><input type="checkbox" data-display-field="author" checked></label>
+								<label class="uplink-mbe-display-toggle"><span><?php esc_html_e( 'Date', 'media-bridge-for-etch' ); ?></span><input type="checkbox" data-display-field="date" checked></label>
+								<label class="uplink-mbe-display-toggle"><span><?php esc_html_e( 'MIME type', 'media-bridge-for-etch' ); ?></span><input type="checkbox" data-display-field="mime" checked></label>
+								<label class="uplink-mbe-display-toggle"><span><?php esc_html_e( 'File size', 'media-bridge-for-etch' ); ?></span><input type="checkbox" data-display-field="fileSize" checked></label>
+								<label class="uplink-mbe-display-toggle"><span><?php esc_html_e( 'Dimensions', 'media-bridge-for-etch' ); ?></span><input type="checkbox" data-display-field="dimensions"></label>
+								<label class="uplink-mbe-display-toggle"><span><?php esc_html_e( 'Show EXIF in inspector', 'media-bridge-for-etch' ); ?></span><input type="checkbox" data-display-field="exif"></label>
+							</div>
+							<div class="uplink-mbe-selection-tools" id="uplink-mbe-selection-tools" hidden>
 									<span id="uplink-mbe-selection-count" aria-live="polite"></span>
 									<span class="uplink-mbe-selection-help" id="uplink-mbe-selection-help"><?php esc_html_e( 'Choose a collection to enable its Add and Remove actions. Shift-click checkboxes to select a range.', 'media-bridge-for-etch' ); ?></span>
 									<label class="screen-reader-text" for="uplink-mbe-bulk-collection"><?php esc_html_e( 'Choose a collection', 'media-bridge-for-etch' ); ?></label>
@@ -323,7 +386,6 @@ final class Native_Media_Library {
 									<button type="button" class="button" id="uplink-mbe-bulk-clear"><?php esc_html_e( 'Uncategorize', 'media-bridge-for-etch' ); ?></button>
 									<button type="button" class="button" id="uplink-mbe-bulk-deselect"><?php esc_html_e( 'Clear selection', 'media-bridge-for-etch' ); ?></button>
 									<button type="button" class="button button-link-delete" id="uplink-mbe-bulk-delete"><?php esc_html_e( 'Delete permanently', 'media-bridge-for-etch' ); ?></button>
-								</div>
 							</div>
 						</section>
 						<div class="uplink-mbe-media-scroll">
@@ -352,17 +414,20 @@ final class Native_Media_Library {
 					</div>
 				</div>
 
-				<div class="uplink-mbe-modal" id="uplink-mbe-attachment-modal" hidden>
-					<div class="uplink-mbe-modal-backdrop" data-attachment-close></div>
-					<div class="uplink-mbe-modal-dialog uplink-mbe-attachment-dialog" role="dialog" aria-modal="true" aria-labelledby="uplink-mbe-attachment-title">
-						<button type="button" class="uplink-mbe-modal-close" data-attachment-close aria-label="<?php esc_attr_e( 'Close', 'media-bridge-for-etch' ); ?>">&times;</button>
+				<div class="uplink-mbe-attachment-inspector" id="uplink-mbe-attachment-modal" hidden>
+					<div class="uplink-mbe-attachment-dialog" role="dialog" aria-modal="true" aria-labelledby="uplink-mbe-attachment-title">
+						<header class="uplink-mbe-attachment-header">
+							<span class="uplink-mbe-attachment-eyebrow"><?php esc_html_e( 'Attachment details', 'media-bridge-for-etch' ); ?></span>
+							<div class="uplink-mbe-attachment-header-actions">
+								<button type="button" class="uplink-mbe-attachment-header-nav" id="uplink-mbe-attachment-previous" aria-label="<?php esc_attr_e( 'Previous attachment', 'media-bridge-for-etch' ); ?>"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span></button>
+								<button type="button" class="uplink-mbe-attachment-header-nav" id="uplink-mbe-attachment-next" aria-label="<?php esc_attr_e( 'Next attachment', 'media-bridge-for-etch' ); ?>"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span></button>
+								<button type="button" class="uplink-mbe-attachment-header-nav" data-attachment-close aria-label="<?php esc_attr_e( 'Close', 'media-bridge-for-etch' ); ?>"><span class="dashicons dashicons-no-alt" aria-hidden="true"></span></button>
+							</div>
+						</header>
 						<div class="uplink-mbe-attachment-preview-wrap">
 							<div class="uplink-mbe-attachment-preview" id="uplink-mbe-attachment-preview"></div>
-							<button type="button" class="uplink-mbe-attachment-nav is-previous" id="uplink-mbe-attachment-previous" aria-label="<?php esc_attr_e( 'Previous attachment', 'media-bridge-for-etch' ); ?>"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span></button>
-							<button type="button" class="uplink-mbe-attachment-nav is-next" id="uplink-mbe-attachment-next" aria-label="<?php esc_attr_e( 'Next attachment', 'media-bridge-for-etch' ); ?>"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span></button>
 						</div>
 						<div class="uplink-mbe-attachment-info">
-							<span class="uplink-mbe-attachment-eyebrow"><?php esc_html_e( 'Attachment details', 'media-bridge-for-etch' ); ?></span>
 							<h2 id="uplink-mbe-attachment-title"></h2>
 							<p class="uplink-mbe-attachment-position" id="uplink-mbe-attachment-position" aria-live="polite"></p>
 							<div class="uplink-mbe-attachment-notice" id="uplink-mbe-attachment-notice" role="status" aria-live="polite" aria-atomic="true" hidden><p></p></div>
@@ -371,19 +436,34 @@ final class Native_Media_Library {
 								<div class="uplink-mbe-attachment-path-row"><code id="uplink-mbe-attachment-path"></code><button type="button" class="button-link dashicons dashicons-admin-page" id="uplink-mbe-attachment-copy" aria-label="<?php esc_attr_e( 'Copy file path', 'media-bridge-for-etch' ); ?>"></button></div>
 								<div class="uplink-mbe-attachment-file-badges"><span id="uplink-mbe-attachment-type"></span><span id="uplink-mbe-attachment-size"></span><span id="uplink-mbe-attachment-id"></span></div>
 							</div>
-							<div class="uplink-mbe-attachment-section">
+							<div class="uplink-mbe-attachment-section uplink-mbe-attachment-fields">
+								<label for="uplink-mbe-attachment-title-input"><?php esc_html_e( 'Title', 'media-bridge-for-etch' ); ?></label>
+								<input type="text" id="uplink-mbe-attachment-title-input">
 								<label for="uplink-mbe-attachment-alt"><?php esc_html_e( 'Alt text', 'media-bridge-for-etch' ); ?></label>
 								<textarea id="uplink-mbe-attachment-alt" rows="3"></textarea>
+								<label class="uplink-mbe-decorative-toggle"><input type="checkbox" id="uplink-mbe-attachment-decorative"> <?php esc_html_e( 'Decorative image', 'media-bridge-for-etch' ); ?></label>
+								<label for="uplink-mbe-attachment-caption"><?php esc_html_e( 'Caption', 'media-bridge-for-etch' ); ?></label>
+								<textarea id="uplink-mbe-attachment-caption" rows="3"></textarea>
+								<label for="uplink-mbe-attachment-description"><?php esc_html_e( 'Description', 'media-bridge-for-etch' ); ?></label>
+								<textarea id="uplink-mbe-attachment-description" rows="4"></textarea>
 							</div>
-							<dl class="uplink-mbe-attachment-meta">
-								<div><dt><?php esc_html_e( 'Uploaded', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-date"></dd></div>
-								<div><dt><?php esc_html_e( 'Sizes', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-attachment-dimension" id="uplink-mbe-attachment-dimensions"></span></dd></div>
-								<div><dt><?php esc_html_e( 'Collections', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-collections"></dd></div>
-								<div><dt><?php esc_html_e( 'Usage', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-usage-status" id="uplink-mbe-attachment-usage" role="status" aria-live="polite"></span></dd></div>
-							</dl>
+							<div class="uplink-mbe-attachment-metadata">
+								<div class="uplink-mbe-attachment-metadata-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Attachment metadata', 'media-bridge-for-etch' ); ?>">
+									<button type="button" id="uplink-mbe-attachment-file-tab" role="tab" aria-selected="true" aria-controls="uplink-mbe-attachment-file-panel"><?php esc_html_e( 'File Info', 'media-bridge-for-etch' ); ?></button>
+									<button type="button" id="uplink-mbe-attachment-exif-tab" role="tab" aria-selected="false" aria-controls="uplink-mbe-attachment-exif" tabindex="-1" hidden><?php esc_html_e( 'EXIF', 'media-bridge-for-etch' ); ?></button>
+								</div>
+								<div id="uplink-mbe-attachment-file-panel" class="uplink-mbe-attachment-metadata-panel" role="tabpanel" aria-labelledby="uplink-mbe-attachment-file-tab">
+									<dl class="uplink-mbe-attachment-meta">
+										<div><dt><?php esc_html_e( 'Uploaded', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-date"></dd></div>
+										<div><dt><?php esc_html_e( 'Sizes', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-attachment-dimension" id="uplink-mbe-attachment-dimensions"></span></dd></div>
+										<div><dt><?php esc_html_e( 'Collections', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-collections"></dd></div>
+										<div><dt><?php esc_html_e( 'Usage', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-usage-status" id="uplink-mbe-attachment-usage" role="status" aria-live="polite"></span></dd></div>
+									</dl>
+								</div>
+								<div class="uplink-mbe-attachment-metadata-panel uplink-mbe-attachment-exif" id="uplink-mbe-attachment-exif" role="tabpanel" aria-labelledby="uplink-mbe-attachment-exif-tab" hidden><dl></dl></div>
+							</div>
 							<div class="uplink-mbe-attachment-actions">
 								<button type="button" class="button button-primary" id="uplink-mbe-attachment-save-alt"><?php esc_html_e( 'Save changes', 'media-bridge-for-etch' ); ?></button>
-								<a class="button" id="uplink-mbe-attachment-edit" href="#" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Edit full attachment details', 'media-bridge-for-etch' ); ?></a>
 								<button type="button" class="button button-link-delete" id="uplink-mbe-attachment-delete"><?php esc_html_e( 'Delete permanently', 'media-bridge-for-etch' ); ?></button>
 							</div>
 						</div>
@@ -519,6 +599,19 @@ final class Native_Media_Library {
 		$type       = sanitize_key( wp_unslash( $_POST['type'] ?? '' ) );
 		$extension  = sanitize_key( wp_unslash( $_POST['extension'] ?? '' ) );
 		$date       = sanitize_text_field( wp_unslash( $_POST['date'] ?? '' ) );
+		$mime_subtype = sanitize_mime_type( wp_unslash( $_POST['mime_subtype'] ?? '' ) );
+		$uploaded_by = absint( $_POST['uploaded_by'] ?? 0 );
+		$attachment_status = sanitize_key( wp_unslash( $_POST['attachment_status'] ?? '' ) );
+		$uploaded_from = $this->valid_filter_date( sanitize_text_field( wp_unslash( $_POST['uploaded_from'] ?? '' ) ) );
+		$uploaded_to = $this->valid_filter_date( sanitize_text_field( wp_unslash( $_POST['uploaded_to'] ?? '' ) ) );
+		$width_min = $this->numeric_filter_value( sanitize_text_field( wp_unslash( $_POST['width_min'] ?? '' ) ) );
+		$width_max = $this->numeric_filter_value( sanitize_text_field( wp_unslash( $_POST['width_max'] ?? '' ) ) );
+		$height_min = $this->numeric_filter_value( sanitize_text_field( wp_unslash( $_POST['height_min'] ?? '' ) ) );
+		$height_max = $this->numeric_filter_value( sanitize_text_field( wp_unslash( $_POST['height_max'] ?? '' ) ) );
+		$file_size_min = $this->numeric_filter_value( sanitize_text_field( wp_unslash( $_POST['file_size_min'] ?? '' ) ) );
+		$file_size_max = $this->numeric_filter_value( sanitize_text_field( wp_unslash( $_POST['file_size_max'] ?? '' ) ) );
+		$missing_alt = rest_sanitize_boolean( wp_unslash( $_POST['missing_alt'] ?? false ) );
+		$health_filter = sanitize_key( wp_unslash( $_POST['health_filter'] ?? '' ) );
 		$page       = max( 1, absint( $_POST['page'] ?? 1 ) );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		$taxonomy   = $this->etch->taxonomy();
@@ -532,8 +625,41 @@ final class Native_Media_Library {
 			'order'          => 'DESC',
 			's'              => $search,
 		);
-		if ( in_array( $type, array( 'image', 'audio', 'video', 'application' ), true ) ) {
+		$restricted_ids = null;
+		if ( in_array( $health_filter, array( 'all_issues', 'broken', 'missing_alt', 'missing_sizes', 'oversized', 'obsolete_format', 'decorative', 'healthy' ), true ) ) {
+			$restricted_ids = array_map( 'absint', $this->media_health_scan()['ids'][ $health_filter ] ?? array() );
+		}
+
+		$advanced_ids = $this->advanced_filter_ids(
+			array(
+				'width_min'     => $width_min,
+				'width_max'     => $width_max,
+				'height_min'    => $height_min,
+				'height_max'    => $height_max,
+				'file_size_min' => $file_size_min,
+				'file_size_max' => $file_size_max,
+				'missing_alt'   => $missing_alt,
+			)
+		);
+		if ( null !== $advanced_ids ) {
+			$restricted_ids = null === $restricted_ids ? $advanced_ids : array_values( array_intersect( $restricted_ids, $advanced_ids ) );
+		}
+		if ( null !== $restricted_ids ) {
+			$args['post__in'] = $restricted_ids ? $restricted_ids : array( 0 );
+		}
+
+		if ( $mime_subtype && preg_match( '#^[a-z0-9.+-]+/[a-z0-9.+-]+$#', $mime_subtype ) ) {
+			$args['post_mime_type'] = $mime_subtype;
+		} elseif ( in_array( $type, array( 'image', 'audio', 'video', 'application' ), true ) ) {
 			$args['post_mime_type'] = $type;
+		}
+		if ( $uploaded_by ) {
+			$args['author'] = $uploaded_by;
+		}
+		if ( 'attached' === $attachment_status ) {
+			$args['post_parent__not_in'] = array( 0 );
+		} elseif ( 'unattached' === $attachment_status ) {
+			$args['post_parent'] = 0;
 		}
 		if ( preg_match( '/^[a-z0-9]{1,10}$/', $extension ) ) {
 			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- The attachment filename is the authoritative source for an extension-specific media filter.
@@ -548,6 +674,16 @@ final class Native_Media_Library {
 		if ( preg_match( '/^(\d{4})-(\d{2})$/', $date, $date_parts ) ) {
 			$args['year']     = absint( $date_parts[1] );
 			$args['monthnum'] = absint( $date_parts[2] );
+		}
+		if ( $uploaded_from || $uploaded_to ) {
+			$date_query = array( 'inclusive' => true );
+			if ( $uploaded_from ) {
+				$date_query['after'] = $uploaded_from;
+			}
+			if ( $uploaded_to ) {
+				$date_query['before'] = $uploaded_to;
+			}
+			$args['date_query'] = array( $date_query );
 		}
 
 		if ( 'collection' === $filter && $collection ) {
@@ -640,6 +776,8 @@ final class Native_Media_Library {
 				),
 				'months'      => $this->attachment_months(),
 				'extensions'  => $this->attachment_extensions(),
+				'mimeTypes'   => $this->attachment_mime_types(),
+				'uploaders'   => $this->attachment_uploaders(),
 				'pagination'  => array(
 					'page'  => $page,
 					'pages' => max( 1, (int) $query->max_num_pages ),
@@ -933,25 +1071,7 @@ final class Native_Media_Library {
 			wp_send_json_error( array( 'message' => __( 'Choose a valid collection.', 'media-bridge-for-etch' ) ), 400 );
 		}
 
-		$errors = array();
-		foreach ( $media_ids as $media_id ) {
-			if ( 'attachment' !== get_post_type( $media_id ) || ! current_user_can( 'edit_post', $media_id ) ) {
-				$errors[] = $media_id;
-				continue;
-			}
-
-			if ( 'add' === $mode ) {
-				$result = wp_set_object_terms( $media_id, array( $collection ), $this->etch->taxonomy(), true );
-			} elseif ( 'remove' === $mode ) {
-				$result = wp_remove_object_terms( $media_id, array( $collection ), $this->etch->taxonomy() );
-			} else {
-				$result = wp_set_object_terms( $media_id, array(), $this->etch->taxonomy(), false );
-			}
-
-			if ( is_wp_error( $result ) ) {
-				$errors[] = $media_id;
-			}
-		}
+		$errors = $this->assign_media_items( $media_ids, $collection, $mode );
 
 		if ( $errors ) {
 			wp_send_json_error(
@@ -966,23 +1086,84 @@ final class Native_Media_Library {
 		wp_send_json_success( array( 'updated' => count( $media_ids ) ) );
 	}
 
+	/**
+	 * Execute a Media Bridge command from a trusted integration such as Uplink Ops Center.
+	 *
+	 * Usage: apply_filters( 'uplink_mbe_execute_media_command', null, $command ).
+	 * Supported operations are update, add, remove, and clear.
+	 *
+	 * @param mixed $result  A result supplied by an earlier handler.
+	 * @param mixed $command Command payload.
+	 * @return mixed
+	 */
+	public function execute_media_command( $result, $command ) {
+		if ( null !== $result || ! is_array( $command ) ) {
+			return $result;
+		}
+
+		$interactive_allowed = current_user_can( 'upload_files' );
+		$allowed             = $interactive_allowed;
+		/**
+		 * Allow a trusted server-side integration to execute a Media Bridge command
+		 * when there is no interactive WordPress user.
+		 *
+		 * @param bool  $allowed Whether the command may run.
+		 * @param array $command Normalized command payload.
+		 */
+		$allowed = (bool) apply_filters( 'uplink_mbe_media_command_allowed', $allowed, $command );
+		if ( ! $allowed ) {
+			return new \WP_Error( 'uplink_mbe_forbidden', __( 'You are not allowed to manage media.', 'media-bridge-for-etch' ) );
+		}
+		$trusted_command = ! $interactive_allowed;
+
+		$operation = sanitize_key( $command['operation'] ?? '' );
+		if ( 'update' === $operation ) {
+			$attachment_id = absint( $command['attachment_id'] ?? 0 );
+			$updated       = $this->update_attachment_fields( $attachment_id, $command['fields'] ?? array(), $trusted_command );
+			if ( is_wp_error( $updated ) ) {
+				return $updated;
+			}
+			return array( 'operation' => 'update', 'attachment' => $this->attachment_data( $attachment_id ) );
+		}
+
+		if ( in_array( $operation, array( 'add', 'remove', 'clear' ), true ) ) {
+			$media_ids  = array_values( array_unique( array_filter( array_map( 'absint', (array) ( $command['attachment_ids'] ?? array() ) ) ) ) );
+			$collection = absint( $command['collection_id'] ?? 0 );
+			if ( ! $media_ids || ( 'clear' !== $operation && ( ! $collection || ! $this->etch->get_term( $collection ) ) ) ) {
+				return new \WP_Error( 'uplink_mbe_invalid_command', __( 'The media command is missing valid attachment or collection IDs.', 'media-bridge-for-etch' ) );
+			}
+			$errors = $this->assign_media_items( $media_ids, $collection, $operation, $trusted_command );
+			if ( $errors ) {
+				return new \WP_Error( 'uplink_mbe_partial_failure', __( 'Some media items could not be updated.', 'media-bridge-for-etch' ), array( 'ids' => $errors ) );
+			}
+			return array( 'operation' => $operation, 'updated' => count( $media_ids ), 'attachment_ids' => $media_ids, 'collection_id' => $collection );
+		}
+
+		return new \WP_Error( 'uplink_mbe_unknown_command', __( 'The requested Media Bridge operation is not supported.', 'media-bridge-for-etch' ) );
+	}
+
 	public function ajax_update_attachment(): void {
 		$this->verify_request();
 
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
 		$attachment_id = absint( $_POST['attachment_id'] ?? 0 );
-		$alt_text      = sanitize_text_field( wp_unslash( $_POST['alt_text'] ?? '' ) );
+		$fields = array(
+			'title'       => sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ),
+			'alt'         => sanitize_text_field( wp_unslash( $_POST['alt_text'] ?? '' ) ),
+			'caption'     => sanitize_textarea_field( wp_unslash( $_POST['caption'] ?? '' ) ),
+			'description' => wp_kses_post( wp_unslash( $_POST['description'] ?? '' ) ),
+			'decorative'  => isset( $_POST['decorative'] ) && '1' === sanitize_key( wp_unslash( $_POST['decorative'] ) ),
+		);
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( 'attachment' !== get_post_type( $attachment_id ) || ! current_user_can( 'edit_post', $attachment_id ) ) {
 			wp_send_json_error( array( 'message' => __( 'You are not allowed to edit this attachment.', 'media-bridge-for-etch' ) ), 403 );
 		}
 
-		update_post_meta( $attachment_id, '_wp_attachment_image_alt', $alt_text );
-		wp_send_json_success(
-			array(
-				'alt' => $alt_text,
-			)
-		);
+		$updated = $this->update_attachment_fields( $attachment_id, $fields );
+		if ( is_wp_error( $updated ) ) {
+			wp_send_json_error( array( 'message' => $updated->get_error_message() ), 400 );
+		}
+		wp_send_json_success( $this->attachment_data( $attachment_id ) );
 	}
 
 	public function ajax_attachment_usage(): void {
@@ -995,6 +1176,100 @@ final class Native_Media_Library {
 		}
 
 		wp_send_json_success( array( 'used' => $this->attachment_is_used( $attachment_id ) ) );
+	}
+
+	public function ajax_media_health(): void {
+		$this->verify_request( false, false );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
+		$force = isset( $_POST['force'] ) && '1' === sanitize_key( wp_unslash( $_POST['force'] ) );
+		wp_send_json_success( $this->media_health_scan( $force ) );
+	}
+
+	public function invalidate_media_health(): void {
+		delete_transient( self::HEALTH_TRANSIENT );
+	}
+
+	private function media_health_scan( bool $force = false ): array {
+		if ( ! $force ) {
+			$cached = get_transient( self::HEALTH_TRANSIENT );
+			if ( is_array( $cached ) ) {
+				return $cached;
+			}
+		}
+
+		$ids = array_fill_keys( array( 'all_issues', 'broken', 'missing_alt', 'missing_sizes', 'oversized', 'obsolete_format', 'decorative', 'healthy' ), array() );
+		$attachment_ids = get_posts(
+			array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+			)
+		);
+		$registered_sizes = wp_get_registered_image_subsizes();
+		$max_bytes = array( 'image' => MB_IN_BYTES, 'font' => (int) ( MB_IN_BYTES / 2 ), 'application' => 5 * MB_IN_BYTES, 'audio' => 10 * MB_IN_BYTES, 'video' => 50 * MB_IN_BYTES );
+
+		foreach ( $attachment_ids as $attachment_id ) {
+			$attachment_id = (int) $attachment_id;
+			$mime          = strtolower( (string) get_post_mime_type( $attachment_id ) );
+			$file          = get_attached_file( $attachment_id );
+			$extension     = strtolower( pathinfo( (string) $file, PATHINFO_EXTENSION ) );
+			$is_image      = str_starts_with( $mime, 'image/' ) && 'svg' !== $extension;
+			$decorative    = $is_image && '1' === (string) get_post_meta( $attachment_id, '_uplink_mbe_decorative', true );
+			$issues        = array();
+			if ( ! $file || ! is_file( $file ) || ! is_readable( $file ) || 0 === (int) @filesize( $file ) ) {
+				$issues[] = 'broken';
+			}
+			if ( $is_image && '' === trim( (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ) ) && ! $decorative ) {
+				$issues[] = 'missing_alt';
+			}
+			if ( in_array( $extension, array( 'bmp', 'tif', 'tiff' ), true ) ) {
+				$issues[] = 'obsolete_format';
+			}
+			$bucket = str_starts_with( $mime, 'image/' ) ? 'image' : ( str_starts_with( $mime, 'audio/' ) ? 'audio' : ( str_starts_with( $mime, 'video/' ) ? 'video' : ( str_starts_with( $mime, 'font/' ) ? 'font' : 'application' ) ) );
+			if ( $file && is_file( $file ) && (int) filesize( $file ) > $max_bytes[ $bucket ] ) {
+				$issues[] = 'oversized';
+			}
+			if ( $is_image && $file && is_file( $file ) ) {
+				$metadata = wp_get_attachment_metadata( $attachment_id );
+				$width    = is_array( $metadata ) ? absint( $metadata['width'] ?? 0 ) : 0;
+				$height   = is_array( $metadata ) ? absint( $metadata['height'] ?? 0 ) : 0;
+				$generated = is_array( $metadata ) && isset( $metadata['sizes'] ) && is_array( $metadata['sizes'] ) ? $metadata['sizes'] : array();
+				$missing = array();
+				foreach ( $registered_sizes as $name => $size ) {
+					$target_width  = absint( $size['width'] ?? 0 );
+					$target_height = absint( $size['height'] ?? 0 );
+					$should_generate = image_resize_dimensions( $width, $height, $target_width, $target_height, ! empty( $size['crop'] ) );
+					if ( $should_generate ) {
+						if ( ! isset( $generated[ $name ] ) ) {
+							$missing[] = $name;
+						}
+					}
+				}
+				if ( $missing ) {
+					$issues[] = 'missing_sizes';
+				}
+			}
+			$issues = array_values( array_unique( $issues ) );
+			foreach ( $issues as $issue ) {
+				$ids[ $issue ][] = $attachment_id;
+			}
+			if ( $issues ) {
+				$ids['all_issues'][] = $attachment_id;
+			} else {
+				$ids['healthy'][] = $attachment_id;
+			}
+			if ( $decorative ) {
+				$ids['decorative'][] = $attachment_id;
+			}
+		}
+
+		$counts = array_map( 'count', $ids );
+		$result = array( 'counts' => $counts, 'ids' => $ids, 'total' => count( $attachment_ids ), 'checkedAt' => current_time( 'timestamp' ) );
+		set_transient( self::HEALTH_TRANSIENT, $result, 5 * MINUTE_IN_SECONDS );
+		return $result;
 	}
 
 	public function ajax_delete_media(): void {
@@ -1069,6 +1344,11 @@ final class Native_Media_Library {
 			'title'       => get_the_title( $attachment_id ) ?: $filename,
 			'filename'    => $filename,
 			'alt'         => (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ),
+			'caption'     => $attachment instanceof \WP_Post ? (string) $attachment->post_excerpt : '',
+			'description' => $attachment instanceof \WP_Post ? (string) $attachment->post_content : '',
+			'decorative'  => '1' === (string) get_post_meta( $attachment_id, '_uplink_mbe_decorative', true ),
+			'exif'        => $this->attachment_exif( $attachment_id ),
+			'author'      => $attachment instanceof \WP_Post ? (string) get_the_author_meta( 'display_name', (int) $attachment->post_author ) : '',
 			'mime'        => (string) get_post_mime_type( $attachment_id ),
 			'filePath'    => is_string( $url_path ) ? $url_path : '',
 			'fileType'    => $extension ? strtoupper( $extension ) : __( 'File', 'media-bridge-for-etch' ),
@@ -1083,6 +1363,217 @@ final class Native_Media_Library {
 			'editUrl'     => (string) get_edit_post_link( $attachment_id, 'raw' ),
 			'canDelete'   => current_user_can( 'delete_post', $attachment_id ),
 		);
+	}
+
+	private function attachment_exif( int $attachment_id ): array {
+		$image_meta = Etch_Dynamic_Data::attachment_exif( $attachment_id );
+		$exif       = array();
+		$map        = array(
+			'camera_model' => __( 'Camera', 'media-bridge-for-etch' ),
+			'lens'      => __( 'Lens', 'media-bridge-for-etch' ),
+			'aperture_display' => __( 'Aperture', 'media-bridge-for-etch' ),
+			'focal_display' => __( 'Focal length', 'media-bridge-for-etch' ),
+			'iso'       => __( 'ISO', 'media-bridge-for-etch' ),
+			'exposure_display' => __( 'Shutter speed', 'media-bridge-for-etch' ),
+			'date_taken_iso' => __( 'Captured', 'media-bridge-for-etch' ),
+			'credit'    => __( 'Credit', 'media-bridge-for-etch' ),
+			'copyright' => __( 'Copyright', 'media-bridge-for-etch' ),
+		);
+		foreach ( $map as $key => $label ) {
+			$value = $image_meta[ $key ] ?? '';
+			if ( '' === $value || null === $value || 0 === $value || '0' === $value ) {
+				continue;
+			}
+			if ( 'date_taken_iso' === $key ) {
+				$timestamp = strtotime( (string) $value );
+				$value = $timestamp ? wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $timestamp ) : $value;
+			}
+			$exif[] = array( 'label' => $label, 'value' => sanitize_text_field( (string) $value ) );
+		}
+		$gps = is_array( $image_meta['gps'] ?? null ) ? $image_meta['gps'] : array();
+		$gps_map = array(
+			'latitude'    => __( 'Latitude', 'media-bridge-for-etch' ),
+			'longitude'   => __( 'Longitude', 'media-bridge-for-etch' ),
+			'altitude_ft' => __( 'Altitude', 'media-bridge-for-etch' ),
+		);
+		foreach ( $gps_map as $key => $label ) {
+			$value = $gps[ $key ] ?? null;
+			if ( null === $value || '' === $value ) {
+				continue;
+			}
+			if ( in_array( $key, array( 'latitude', 'longitude' ), true ) && is_numeric( $value ) ) {
+				$value = rtrim( rtrim( number_format( (float) $value, 6, '.', '' ), '0' ), '.' );
+			}
+			$exif[] = array( 'label' => $label, 'value' => sanitize_text_field( (string) $value ) );
+		}
+		return $exif;
+	}
+
+	private function assign_media_items( array $media_ids, int $collection, string $mode, bool $trusted_command = false ): array {
+		$errors = array();
+		foreach ( $media_ids as $media_id ) {
+			if ( 'attachment' !== get_post_type( $media_id ) || ( ! $trusted_command && ! current_user_can( 'edit_post', $media_id ) ) ) {
+				$errors[] = $media_id;
+				continue;
+			}
+			if ( 'add' === $mode ) {
+				$result = wp_set_object_terms( $media_id, array( $collection ), $this->etch->taxonomy(), true );
+			} elseif ( 'remove' === $mode ) {
+				$result = wp_remove_object_terms( $media_id, array( $collection ), $this->etch->taxonomy() );
+			} else {
+				$result = wp_set_object_terms( $media_id, array(), $this->etch->taxonomy(), false );
+			}
+			if ( is_wp_error( $result ) ) {
+				$errors[] = $media_id;
+			}
+		}
+		if ( ! $errors ) {
+			do_action( 'uplink_mbe_media_collections_changed', $media_ids, $collection, $mode );
+		}
+		return $errors;
+	}
+
+	private function update_attachment_fields( int $attachment_id, $fields, bool $trusted_command = false ) {
+		if ( 'attachment' !== get_post_type( $attachment_id ) || ( ! $trusted_command && ! current_user_can( 'edit_post', $attachment_id ) ) ) {
+			return new \WP_Error( 'uplink_mbe_cannot_edit', __( 'You are not allowed to edit this attachment.', 'media-bridge-for-etch' ) );
+		}
+		$fields      = is_array( $fields ) ? $fields : array();
+		$decorative  = array_key_exists( 'decorative', $fields )
+			? ! empty( $fields['decorative'] )
+			: '1' === (string) get_post_meta( $attachment_id, '_uplink_mbe_decorative', true );
+		$post_update = array( 'ID' => $attachment_id );
+		if ( array_key_exists( 'title', $fields ) ) {
+			$post_update['post_title'] = sanitize_text_field( $fields['title'] );
+		}
+		if ( array_key_exists( 'caption', $fields ) ) {
+			$post_update['post_excerpt'] = sanitize_textarea_field( $fields['caption'] );
+		}
+		if ( array_key_exists( 'description', $fields ) ) {
+			$post_update['post_content'] = wp_kses_post( $fields['description'] );
+		}
+		if ( 1 < count( $post_update ) ) {
+			$updated = wp_update_post( wp_slash( $post_update ), true );
+			if ( is_wp_error( $updated ) ) {
+				return $updated;
+			}
+		}
+		if ( array_key_exists( 'alt', $fields ) || array_key_exists( 'decorative', $fields ) ) {
+			$current_alt = (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true );
+			$alt         = $decorative ? '' : sanitize_text_field( $fields['alt'] ?? $current_alt );
+			update_post_meta( $attachment_id, '_wp_attachment_image_alt', $alt );
+			if ( $decorative ) {
+				update_post_meta( $attachment_id, '_uplink_mbe_decorative', '1' );
+			} else {
+				delete_post_meta( $attachment_id, '_uplink_mbe_decorative' );
+			}
+		}
+		do_action( 'uplink_mbe_attachment_updated', $attachment_id, $fields, $this->attachment_data( $attachment_id ) );
+		$this->invalidate_media_health();
+		return true;
+	}
+
+	private function valid_filter_date( string $value ): string {
+		if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts ) ) {
+			return '';
+		}
+		return checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) ? $value : '';
+	}
+
+	private function numeric_filter_value( mixed $value ): ?float {
+		$value = is_scalar( $value ) ? (string) $value : '';
+		return '' !== $value && is_numeric( $value ) ? max( 0, (float) $value ) : null;
+	}
+
+	/**
+	 * Return attachment IDs matching filters that WordPress cannot query reliably.
+	 * Null means no advanced filter is active; an empty array means no matches.
+	 */
+	private function advanced_filter_ids( array $criteria ): ?array {
+		$has_dimensions = null !== $criteria['width_min'] || null !== $criteria['width_max'] || null !== $criteria['height_min'] || null !== $criteria['height_max'];
+		$has_file_size  = null !== $criteria['file_size_min'] || null !== $criteria['file_size_max'];
+		if ( ! $has_dimensions && ! $has_file_size && ! $criteria['missing_alt'] ) {
+			return null;
+		}
+
+		$ids = get_posts(
+			array(
+				'post_type'              => 'attachment',
+				'post_status'            => 'inherit',
+				'posts_per_page'         => -1,
+				'fields'                 => 'ids',
+				'orderby'                => 'ID',
+				'order'                  => 'ASC',
+				'no_found_rows'          => true,
+				'update_post_meta_cache' => true,
+				'update_post_term_cache' => false,
+			)
+		);
+		$matches = array();
+		foreach ( $ids as $attachment_id ) {
+			$attachment_id = (int) $attachment_id;
+			$metadata      = wp_get_attachment_metadata( $attachment_id );
+			$width         = is_array( $metadata ) ? (float) ( $metadata['width'] ?? 0 ) : 0;
+			$height        = is_array( $metadata ) ? (float) ( $metadata['height'] ?? 0 ) : 0;
+			$file_size     = is_array( $metadata ) ? (float) ( $metadata['filesize'] ?? 0 ) : 0;
+			if ( $has_file_size && ! $file_size ) {
+				$file = get_attached_file( $attachment_id );
+				$file_size = $file && is_readable( $file ) ? (float) filesize( $file ) : 0;
+			}
+			$file_size_mb = $file_size / MB_IN_BYTES;
+
+			if ( null !== $criteria['width_min'] && $width < $criteria['width_min'] ) {
+				continue;
+			}
+			if ( null !== $criteria['width_max'] && $width > $criteria['width_max'] ) {
+				continue;
+			}
+			if ( null !== $criteria['height_min'] && $height < $criteria['height_min'] ) {
+				continue;
+			}
+			if ( null !== $criteria['height_max'] && $height > $criteria['height_max'] ) {
+				continue;
+			}
+			if ( null !== $criteria['file_size_min'] && $file_size_mb < $criteria['file_size_min'] ) {
+				continue;
+			}
+			if ( null !== $criteria['file_size_max'] && $file_size_mb > $criteria['file_size_max'] ) {
+				continue;
+			}
+			if ( $criteria['missing_alt'] && ( ! wp_attachment_is_image( $attachment_id ) || '' !== trim( (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ) ) || '1' === (string) get_post_meta( $attachment_id, '_uplink_mbe_decorative', true ) ) ) {
+				continue;
+			}
+			$matches[] = $attachment_id;
+		}
+		return $matches;
+	}
+
+	private function attachment_mime_types(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A small distinct list supplies the MIME subtype filter.
+		$mime_types = $wpdb->get_col( "SELECT DISTINCT post_mime_type FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type != '' ORDER BY post_mime_type ASC" );
+		return array_map(
+			static function ( string $mime_type ): array {
+				$parts = explode( '/', $mime_type, 2 );
+				$label = strtoupper( str_replace( array( 'X-', '+XML' ), array( '', ' + XML' ), $parts[1] ?? $mime_type ) );
+				return array( 'value' => $mime_type, 'label' => $label, 'type' => $parts[0] ?? '' );
+			},
+			array_values( array_filter( array_map( 'strval', is_array( $mime_types ) ? $mime_types : array() ) ) )
+		);
+	}
+
+	private function attachment_uploaders(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A small distinct author list supplies the uploader filter.
+		$author_ids = $wpdb->get_col( "SELECT DISTINCT post_author FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_author > 0 ORDER BY post_author ASC" );
+		$uploaders  = array();
+		foreach ( is_array( $author_ids ) ? $author_ids : array() as $author_id ) {
+			$user = get_userdata( (int) $author_id );
+			if ( $user ) {
+				$uploaders[] = array( 'value' => (int) $author_id, 'label' => $user->display_name );
+			}
+		}
+		usort( $uploaders, static fn( array $a, array $b ): int => strcasecmp( $a['label'], $b['label'] ) );
+		return $uploaders;
 	}
 
 	private function attachment_months(): array {
@@ -1290,17 +1781,21 @@ final class Native_Media_Library {
 		$settings = Plugin::settings();
 		if ( $modal ) {
 			return sprintf(
-				'.uplink-mbe-modal-browser{--mbe-modal-accent:%1$s;--mbe-modal-accent-soft:color-mix(in srgb,var(--mbe-modal-accent) 18%%,var(--mbe-modal-surface));--mbe-modal-accent-text:var(--mbe-modal-accent)}.uplink-mbe-modal-browser.uplink-mbe-theme-dark{--mbe-modal-accent:%2$s;--mbe-modal-bg:%3$s;--mbe-modal-surface:%4$s}@media(prefers-color-scheme:dark){.uplink-mbe-modal-browser.uplink-mbe-theme-auto{--mbe-modal-accent:%2$s;--mbe-modal-bg:%3$s;--mbe-modal-surface:%4$s}}',
+				':is(.uplink-mbe-modal-browser,.media-modal.uplink-mbe-frame){--mbe-modal-accent:%1$s;--mbe-modal-accent-icon:%2$s;--mbe-modal-accent-soft:color-mix(in srgb,var(--mbe-modal-accent) 18%%,var(--mbe-modal-surface));--mbe-modal-accent-text:var(--mbe-modal-accent)}:is(.uplink-mbe-modal-browser,.media-modal.uplink-mbe-frame).uplink-mbe-theme-dark{--mbe-modal-accent:%3$s;--mbe-modal-accent-icon:%4$s;--mbe-modal-bg:%5$s;--mbe-modal-surface:%6$s}@media(prefers-color-scheme:dark){:is(.uplink-mbe-modal-browser,.media-modal.uplink-mbe-frame).uplink-mbe-theme-auto{--mbe-modal-accent:%3$s;--mbe-modal-accent-icon:%4$s;--mbe-modal-bg:%5$s;--mbe-modal-surface:%6$s}}',
 				esc_attr( $settings['light_accent'] ),
+				esc_attr( $settings['light_accent_icon'] ),
 				esc_attr( $settings['dark_accent'] ),
+				esc_attr( $settings['dark_accent_icon'] ),
 				esc_attr( $settings['dark_background'] ),
 				esc_attr( $settings['dark_surface'] )
 			);
 		}
 		return sprintf(
-			'.uplink-mbe-native-wrap{--mbe-accent:%1$s;--mbe-accent-soft:color-mix(in srgb,var(--mbe-accent) 18%%,var(--mbe-surface))}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{--mbe-accent:%2$s;--mbe-surface-muted:%3$s;--mbe-surface:%4$s;background:%3$s}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{--mbe-accent:%2$s;--mbe-surface-muted:%3$s;--mbe-surface:%4$s;background:%3$s}}',
+			'.uplink-mbe-native-wrap{--mbe-accent:%1$s;--mbe-accent-icon:%2$s;--mbe-accent-soft:color-mix(in srgb,var(--mbe-accent) 18%%,var(--mbe-surface))}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{--mbe-accent:%3$s;--mbe-accent-icon:%4$s;--mbe-surface-muted:%5$s;--mbe-surface:%6$s;background:%5$s}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{--mbe-accent:%3$s;--mbe-accent-icon:%4$s;--mbe-surface-muted:%5$s;--mbe-surface:%6$s;background:%5$s}}',
 			esc_attr( $settings['light_accent'] ),
+			esc_attr( $settings['light_accent_icon'] ),
 			esc_attr( $settings['dark_accent'] ),
+			esc_attr( $settings['dark_accent_icon'] ),
 			esc_attr( $settings['dark_background'] ),
 			esc_attr( $settings['dark_surface'] )
 		);

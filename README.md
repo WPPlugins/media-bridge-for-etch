@@ -1,21 +1,23 @@
-=== Media Bridge for Etch ===
+=== Uplink Media Bridge for Etch ===
 Contributors: stphnwlkr
 Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.5.3
+Stable tag: 2.0.0
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
 
 == Description ==
 
-Media Bridge for Etch adds a native Media > Etch Collections workspace for organizing the WordPress media library with Etch itself. Create and edit two-level collections, upload or select media, assign items to multiple collections, drag selected items into a collection, and use bulk assignment tools without installing another folder plugin.
+Uplink Media Bridge for Etch adds a native Media > Etch Collections workspace for organizing the WordPress media library with Etch itself. Create and edit two-level collections, upload or select media, assign items to multiple collections, drag selected items into a collection, and use bulk assignment tools without installing another folder plugin.
 
-Wicked Folders and HappyFiles remain supported as optional bridge providers. Choose one under Media > Media Bridge when you want bidirectional synchronization instead of the native-only mode.
+[Read the Uplink Media Bridge for Etch 2.0 overview](https://uplinkplugins.com/articles/uplink-media-bridge-for-etch-version-2/).
 
-To update the plugin settings, open Media > Media Bridge in the WordPress admin. The settings are located under the Media tab, not the Settings menu.
+Wicked Folders and HappyFiles remain supported as optional bridge providers. Choose one under Media > Uplink Media Bridge when you want bidirectional synchronization instead of the native-only mode.
+
+To update the plugin settings, open Media > Uplink Media Bridge in the WordPress admin. The settings are located under the Media tab, not the Settings menu.
 
 WordPress 7.0 and newer also exposes the manager and Media Bridge settings through the Command Palette. The manager entry uses the administrator-defined label and is available only in native Etch Collections mode; it is hidden from both the Media menu and Command Palette while Wicked Folders or HappyFiles is selected. WordPress capability checks determine which entries each user can see.
 
@@ -28,7 +30,31 @@ Optional providers:
 * Wicked Folders
 * HappyFiles
 
-Native features include collection creation, rename, movement and deletion; Etch drag-and-drop collection ordering; media uploads and permanent deletion from either the library or attachment modal; uniform edge-to-edge image previews; an adjustable 180–400 pixel card grid with a 240-pixel default; Auto, Light, and Dark appearance modes; search; automatic scroll loading; optional numbered pagination; multi-collection assignments; Ctrl/Command-click and Shift-click range selection; drag-and-drop assignment; and bulk add, remove, uncategorize, or delete actions.
+Native features include collection creation, rename, movement and deletion; Etch drag-and-drop collection ordering; media uploads and permanent deletion; a full-screen attachment editor and compact icon toolbar; title, alt text, decorative state, caption, and description editing; adjustable grid and masonry layouts plus a compact list view; detailed filtering by media and MIME type, uploader, attachment status, date, dimensions, file size, and missing alt text; Media Health scanning; optional EXIF display; Auto, Light, and Dark appearance modes; search; automatic scroll loading; optional numbered pagination; multi-collection assignments; Ctrl/Command-click and Shift-click range selection; drag-and-drop assignment; and bulk add, remove, uncategorize, or delete actions.
+
+== Media Health and EXIF ==
+
+The Health workspace scans attachments for broken or empty files, missing image alt text, missing generated image sizes, oversized files, and obsolete BMP or TIFF formats. It also provides dedicated Decorative and Healthy views. Rescan after changing files outside WordPress; normal Media Bridge edits and attachment changes invalidate the cached scan automatically.
+
+The display popover can reveal camera, lens, aperture, focal length, ISO, exposure, capture date, credit, and copyright metadata in the attachment editor when WordPress extracted those values from the file.
+
+The Image metadata for Etch setting exposes normalized EXIF under each current Etch image object. Use the active object prefix followed by fields such as `image.exif.camera_model`, `image.exif.aperture_display`, `image.exif.focal_display`, `image.exif.exposure_display`, or `image.exif.date_taken`. In a repeated item context, for example, this can be `item.image.exif.camera_model`. When WordPress creates a `-scaled` image without EXIF, the bridge reads metadata from WordPress's retained original image. The provider does not register the old `featured_image_exif` alias.
+
+Embedded GPS coordinates are a separate setting and are disabled by default. When enabled, latitude, longitude, and altitude appear in the attachment editor and are available below `image.exif.gps`.
+
+== Ops Center integration ==
+
+Uplink Ops Center and other trusted server-side plugins can send commands through the `uplink_mbe_execute_media_command` filter. Pass `null` as the first value and a command array as the second value. The filter returns a result array or `WP_Error`.
+
+Update attachment fields:
+
+`$result = apply_filters( 'uplink_mbe_execute_media_command', null, array( 'operation' => 'update', 'attachment_id' => 123, 'fields' => array( 'title' => 'Team photo', 'alt' => 'The support team outside the office', 'decorative' => false, 'caption' => '', 'description' => '' ) ) );`
+
+Add attachments to a collection:
+
+`$result = apply_filters( 'uplink_mbe_execute_media_command', null, array( 'operation' => 'add', 'attachment_ids' => array( 123, 124 ), 'collection_id' => 45 ) );`
+
+The `remove` operation uses the same IDs. The `clear` operation removes all Media Bridge collection assignments and does not need `collection_id`. Commands honor the current user's WordPress media permissions. A trusted non-interactive integration can opt in with `uplink_mbe_media_command_allowed`. Media Bridge fires `uplink_mbe_attachment_updated` after metadata edits and `uplink_mbe_media_collections_changed` after assignment changes.
 
 Etch Collections loads additional media automatically as you scroll. Administrators who prefer page controls can enable numbered pagination under Media > Media Bridge.
 
@@ -42,7 +68,7 @@ Etch supports two folder levels. Deeper folders in the selected client-side prov
 == Installation ==
 
 1. Install and activate Etch.
-2. Install and activate Media Bridge for Etch.
+2. Install and activate Uplink Media Bridge for Etch.
 3. Open Media > Etch Collections to organize media without another folder plugin.
 4. Optional: install Wicked Folders or HappyFiles, then select it under Media > Media Bridge.
 5. If using a bridge provider, run reconciliation once before relying on automatic synchronization.
@@ -78,6 +104,12 @@ The Collection Gallery block displays a live gallery fed by an Etch collection. 
 
 Image behavior can use the custom gallery lightbox, the native WordPress lightbox, or no interaction. The custom lightbox includes optional titles and captions, a horizontal or vertical thumbnail strip, separate lightbox image resolution, fullscreen and zoom controls, customizable colors and font sizes, and information above or below the image. It supports Escape, arrow, Home, End, Tab, Shift+Tab, plus/minus, and zero keyboard controls, traps focus while open, announces slide changes, and restores focus to the originating thumbnail when closed. Images are never linked directly to a media file or attachment page.
 
+= Image optimizer compatibility =
+
+Media Bridge organizes standard WordPress attachments, so image optimizers that create separate WebP or AVIF files do not interfere with collections or folder synchronization. Front-end delivery needs more care when an optimizer wraps the same gallery image through both `wp_get_attachment_image` and `wp_content_img_tag`, because that can create nested `<picture>` elements.
+
+For WebberZone Image Optimizer 1.0.2, open Media > Image Optimizer > Delivery. Keep **Post content images** enabled and disable **Theme and block images** when using the Collection Gallery block or shortcode. This leaves one delivery pass over the finished gallery markup. On WordPress 6.9 or newer, **Whole page (buffered)** can cover images outside post content if needed. Clear page and CDN caches after changing these settings, then check every gallery layout and lightbox mode used by the site. If a later optimizer release changes its delivery hooks, test the combination again before using it in production.
+
 Thumbnail titles and captions are separate options and are disabled by default. When enabled, their colors, background color and opacity, font sizes, alignment, and top, center, or bottom position are customizable.
 
 The same gallery renderer is available through the `[etch_collection_gallery]` shortcode. The `collection` value can be a collection ID or slug:
@@ -107,8 +139,8 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 == Screenshots ==
 
 1. The native Etch Collections media workspace with collection filtering, adjustable thumbnail sizing, bulk selection tools, and dark appearance.
-2. The in-place attachment details modal with previous and next navigation, alt-text editing, file metadata, and collection membership.
-3. The Etch Collections tab inside the WordPress media selector for browsing organized media without leaving the editor.
+2. The full-screen attachment editor with previous and next navigation, a large preview, metadata editing, EXIF, file data, and collection membership.
+3. The Etch Collections tab inside the WordPress media selector with its attachment inspector.
 4. The Media Bridge settings with organization mode, accessible appearance colors, custom manager label, pagination, default Media screen, and current plugin status.
 5. Manage multiple collections at once with comma-delimited creation and taxonomy-only deletion.
 6. Browse media in a compact list view with media type, file-extension, and upload-date filters.
@@ -118,6 +150,10 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 10. Use the Gallery & shortcode documentation tab for block guidance, shortcode attributes, and lightbox options.
 
 == Upgrade Notice ==
+
+= 2.0.0 =
+
+Adds the redesigned media workspace, full attachment editing, Media Health, Etch image EXIF data, and a command hook for Uplink Ops Center.
 
 = 1.5.3 =
 
@@ -132,6 +168,27 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.0.0 =
+
+* Reworks attachment previews and editing as one full-screen Media Bridge modal.
+* Adds title, alt text, decorative state, caption, description, file details, collection membership, and optional EXIF to the editor and media-selection modal.
+* Organizes attachment metadata into accessible File Info and EXIF tabs, with File Info selected by default.
+* Adds detailed filters to both media views and labels the author filter “Uploaded by.”
+* Moves Clear All into the filter header, removes unnecessary desktop overflow, and improves control spacing.
+* Themes the complete WordPress media frame in Auto, Light, and Dark modes, retains Instant Images as a peer tab when active, stabilizes provider switching, and makes its monochrome Unsplash mark theme-aware.
+* Strengthens contrast, focus visibility, and target sizing for WCAG 2.2 AA.
+* Adds independently validated light- and dark-mode icon colors for controls shown on accent backgrounds.
+* Replaces the accordion drawer with compact filter and display popovers.
+* Adds Media Health scanning and issue-specific library views.
+* Adds definitions below the Health filters, including type-specific file-size limits for Oversized media.
+* Exposes EXIF on current Etch image objects as `*.image.exif.*`, with GPS as a separate opt-in and no legacy featured-image alias.
+* Adds a context-free Etch lookup at `options.upm.img[ID].exif.*` and an Etch EXIF documentation tab.
+* Reads EXIF and GPS from WordPress's retained original image when the generated `-scaled` derivative has stripped metadata.
+* Replaces the large manager actions with compact icon controls.
+* Adds a persistent masonry view alongside grid and list layouts.
+* Adds `uplink_mbe_execute_media_command` for trusted Ops Center edits and collection assignments.
+* Adds post-operation hooks for attachment edits and collection assignment changes.
 
 = 1.5.3 =
 
@@ -243,6 +300,7 @@ Adds a responsive, pinnable media-library drawer and clearer attachment informat
 * Replaced the media-dialog Load more button with automatic scroll loading and tightened the collection sidebar.
 * Expanded the native library to the available admin width and increased its minimum card width to 240 pixels.
 * Kept the WordPress admin chrome fixed while giving the image results and an overflowing collection tree independent scroll areas.
+* Restored the image library's viewport-bound scroll area and lets WordPress admin submenus escape the independently scrolling navigation while open.
 * Prevented unusually long WordPress admin menus from increasing the Etch Collections page height by containing the menu in an independent desktop scroll area.
 * Added thin, theme-aware scrollbars throughout the native library and media-selection interface.
 * Contained long collection lists within the 240-pixel media-dialog sidebar so they no longer enlarge WordPress's outer modal.

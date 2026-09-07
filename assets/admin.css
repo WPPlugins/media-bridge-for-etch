@@ -317,3 +317,166 @@
 		margin-top: -6px;
 	}
 }
+
+/* Uplink Admin Menu Manager visual language for the 2.0 settings screen. */
+.uplink-mbe-wrap {
+	--mbe-admin-accent: #704b39;
+	--mbe-admin-accent-dark: #543629;
+	--mbe-admin-accent-soft: #f5eee7;
+	--mbe-admin-border: #ded6ca;
+	--mbe-admin-ink: #2b211c;
+	--mbe-admin-muted: #6d625b;
+	--mbe-admin-surface: #fffdf9;
+	container-name: mbe-admin;
+	container-type: inline-size;
+	max-width: 1240px;
+	color: var(--mbe-admin-ink);
+}
+
+body.media_page_media-bridge-for-etch #wpcontent,
+body.media_page_media-bridge-for-etch #wpbody,
+body.media_page_media-bridge-for-etch #wpbody-content {
+	background: #f2ece3;
+}
+
+.uplink-mbe-hero {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 112px;
+	margin: 20px 0 24px;
+	padding: 30px 36px;
+	border-radius: 12px;
+	background: linear-gradient(135deg, #001d38 0%, #003362 58%, #0071cc 100%);
+	box-shadow: 0 8px 28px rgb(0 51 98 / 22%);
+	color: #fff;
+	overflow: hidden;
+}
+
+.uplink-mbe-hero::after {
+	position: absolute;
+	top: -35px;
+	right: -18px;
+	width: 280px;
+	height: 180px;
+	background: radial-gradient(circle, rgb(255 255 255 / 20%) 0 2px, transparent 3px);
+	background-size: 18px 18px;
+	content: "";
+	opacity: .55;
+}
+
+.uplink-mbe-hero-brand {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 22px;
+	min-width: 0;
+}
+
+.uplink-mbe-hero-mark {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 112px;
+	width: 112px;
+	height: 112px;
+	border: 1px solid rgb(255 255 255 / 70%);
+	border-radius: 10px;
+	background: #fff;
+	box-shadow: 0 8px 22px rgb(0 20 42 / 22%);
+}
+
+.uplink-mbe-hero-mark img { display: block; width: 96px; height: 96px; }
+.uplink-mbe-hero-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.uplink-mbe-hero-eyebrow { color: #b9e1ff; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.uplink-mbe-hero-version { padding: 4px 8px; border: 1px solid rgb(255 255 255 / 28%); border-radius: 999px; background: rgb(255 255 255 / 13%); color: #fff; font-size: 11px; font-weight: 700; }
+.uplink-mbe-hero-title { margin: 6px 0 10px; font-size: clamp(24px, 3vw, 34px); line-height: 1.15; }
+.uplink-mbe-hero p { max-width: 650px; margin: 0; color: rgb(255 255 255 / 84%); font-size: 15px; }
+
+.uplink-mbe-tabs.nav-tab-wrapper {
+	display: flex;
+	gap: 3px;
+	margin: 0 0 24px;
+	padding: 5px;
+	border: 1px solid var(--mbe-admin-border);
+	border-radius: 13px;
+	background: var(--mbe-admin-surface);
+	overflow-x: auto;
+}
+
+.uplink-mbe-tabs .nav-tab {
+	margin: 2px;
+	padding: 10px 14px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: #51463f;
+	font-weight: 600;
+}
+
+.uplink-mbe-tabs .nav-tab:hover,
+.uplink-mbe-tabs .nav-tab:focus { color: var(--mbe-admin-accent); }
+.uplink-mbe-tabs .nav-tab-active { background: var(--mbe-admin-accent-soft); box-shadow: inset 0 0 0 1px #dfcfc0; color: var(--mbe-admin-accent-dark); }
+
+.uplink-mbe-card {
+	border-color: var(--mbe-admin-border);
+	border-radius: 14px;
+	background: var(--mbe-admin-surface);
+	box-shadow: 0 4px 18px rgb(67 48 37 / 5%);
+}
+
+.uplink-mbe-card h2 { color: var(--mbe-admin-ink); font-size: 20px; }
+.uplink-mbe-card .description,
+.uplink-mbe-card p { color: var(--mbe-admin-muted); line-height: 1.5; }
+
+.uplink-mbe-wrap input[type="text"],
+.uplink-mbe-wrap input[type="number"],
+.uplink-mbe-wrap input[type="search"],
+.uplink-mbe-wrap select,
+.uplink-mbe-wrap textarea {
+	border-color: #cfc5b8;
+	border-radius: 8px;
+}
+
+.uplink-mbe-wrap .button {
+	border-color: #b9ab9d;
+	border-radius: 8px;
+	color: #4d392e;
+}
+
+.uplink-mbe-wrap .button-primary {
+	border-color: var(--mbe-admin-accent);
+	background: var(--mbe-admin-accent);
+	color: #fff;
+}
+
+.uplink-mbe-wrap .button-primary:hover,
+.uplink-mbe-wrap .button-primary:focus {
+	border-color: var(--mbe-admin-accent-dark);
+	background: var(--mbe-admin-accent-dark);
+	color: #fff;
+}
+
+.uplink-mbe-color-settings {
+	border-color: var(--mbe-admin-border);
+	border-radius: 10px;
+	background: #faf6f0;
+}
+
+.uplink-mbe-status.is-connected { background: #edf7ee; color: #315f3a; }
+.uplink-mbe-uninstall-impact { border-color: #b08a42; border-left-width: 4px; background: #fff8e5; }
+
+@container mbe-admin (max-width: 760px) {
+	.uplink-mbe-hero { padding: 24px; }
+	.uplink-mbe-hero-mark { flex-basis: 82px; width: 82px; height: 82px; }
+	.uplink-mbe-hero-mark img { width: 72px; height: 72px; }
+	.uplink-mbe-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+	.uplink-mbe-hero { padding: 20px; }
+	.uplink-mbe-hero-brand { align-items: flex-start; flex-direction: column; }
+	.uplink-mbe-hero-mark { display: none; }
+}

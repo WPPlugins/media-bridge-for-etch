@@ -2,10 +2,11 @@
 	'use strict';
 
 	const config = window.uplinkMbeAdmin || {};
-	const minimumRatio = 4.5;
 	const fields = {
 		'uplink-mbe-light-accent': () => '#ffffff',
+		'uplink-mbe-light-accent-icon': () => valueOf( 'uplink-mbe-light-accent', '#2271b1' ),
 		'uplink-mbe-dark-accent': () => valueOf( 'uplink-mbe-dark-surface', '#23272b' ),
+		'uplink-mbe-dark-accent-icon': () => valueOf( 'uplink-mbe-dark-accent', '#72aee6' ),
 		'uplink-mbe-dark-background': () => '#f0f0f1',
 		'uplink-mbe-dark-surface': () => '#f0f0f1',
 	};
@@ -40,6 +41,7 @@
 		}
 
 		const ratio = contrastRatio( field.value, fields[ id ]() );
+		const minimumRatio = id.endsWith( '-accent-icon' ) ? 3 : 4.5;
 		const passes = ratio >= minimumRatio;
 		const message = passes
 			? ( config.passesContrast || 'Passes contrast' )
@@ -70,6 +72,12 @@
 			field.setAttribute( 'aria-describedby', output.id );
 			field.addEventListener( 'input', () => {
 				validate( id );
+				if ( 'uplink-mbe-light-accent' === id ) {
+					validate( 'uplink-mbe-light-accent-icon' );
+				}
+				if ( 'uplink-mbe-dark-accent' === id ) {
+					validate( 'uplink-mbe-dark-accent-icon' );
+				}
 				if ( 'uplink-mbe-dark-surface' === id ) {
 					validate( 'uplink-mbe-dark-accent' );
 				}

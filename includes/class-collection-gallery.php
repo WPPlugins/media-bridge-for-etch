@@ -34,20 +34,20 @@ final class Collection_Gallery {
 			'uplink-mbe-gallery-block',
 			UPLINK_MBE_URL . 'assets/gallery-block.js',
 			array( 'wp-block-editor', 'wp-blocks', 'wp-components', 'wp-element', 'wp-i18n', 'wp-server-side-render' ),
-			UPLINK_MBE_VERSION,
+			UPLINK_MBE_ASSET_VERSION,
 			true
 		);
 		wp_register_style(
 			'uplink-mbe-collection-gallery',
 			UPLINK_MBE_URL . 'assets/gallery.css',
 			array(),
-			UPLINK_MBE_VERSION
+			UPLINK_MBE_ASSET_VERSION
 		);
 		wp_register_script(
 			'uplink-mbe-gallery-lightbox',
 			UPLINK_MBE_URL . 'assets/gallery-lightbox.js',
 			array(),
-			UPLINK_MBE_VERSION,
+			UPLINK_MBE_ASSET_VERSION,
 			true
 		);
 		wp_localize_script(
@@ -95,13 +95,13 @@ final class Collection_Gallery {
 			'uplink-mbe-gallery-etch-passthrough',
 			UPLINK_MBE_URL . 'assets/gallery-etch-passthrough.css',
 			array(),
-			UPLINK_MBE_VERSION
+			UPLINK_MBE_ASSET_VERSION
 		);
 		wp_enqueue_script(
 			'uplink-mbe-gallery-etch-passthrough',
 			UPLINK_MBE_URL . 'assets/gallery-etch-passthrough.js',
 			array(),
-			UPLINK_MBE_VERSION,
+			UPLINK_MBE_ASSET_VERSION,
 			true
 		);
 

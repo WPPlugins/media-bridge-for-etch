@@ -10,6 +10,16 @@
 	const elements = {
 		wrap: document.querySelector( '.uplink-mbe-native-wrap' ),
 		tree: document.getElementById( 'uplink-mbe-collection-tree' ),
+		libraryTab: document.getElementById( 'uplink-mbe-library-tab' ),
+		healthTab: document.getElementById( 'uplink-mbe-health-tab' ),
+		healthTabCount: document.getElementById( 'uplink-mbe-health-tab-count' ),
+		libraryNavigation: document.getElementById( 'uplink-mbe-library-navigation' ),
+		healthNavigation: document.getElementById( 'uplink-mbe-health-navigation' ),
+		healthDescription: document.getElementById( 'uplink-mbe-health-description' ),
+		healthSummary: document.getElementById( 'uplink-mbe-health-summary' ),
+		healthProgress: document.getElementById( 'uplink-mbe-health-progress-bar' ),
+		healthStatus: document.getElementById( 'uplink-mbe-health-status' ),
+		healthRescan: document.getElementById( 'uplink-mbe-health-rescan' ),
 		grid: document.getElementById( 'uplink-mbe-media-grid' ),
 		gridSize: document.getElementById( 'uplink-mbe-grid-size' ),
 		gridSizeValue: document.getElementById( 'uplink-mbe-grid-size-value' ),
@@ -21,16 +31,29 @@
 		searchForm: document.getElementById( 'uplink-mbe-media-search' ),
 		searchInput: document.getElementById( 'uplink-mbe-search-input' ),
 		typeFilter: document.getElementById( 'uplink-mbe-type-filter' ),
-		extensionFilter: document.getElementById( 'uplink-mbe-extension-filter' ),
-		dateFilter: document.getElementById( 'uplink-mbe-date-filter' ),
+		mimeFilter: document.getElementById( 'uplink-mbe-mime-filter' ),
+		uploaderFilter: document.getElementById( 'uplink-mbe-uploader-filter' ),
+		attachmentStatusFilter: document.getElementById( 'uplink-mbe-attachment-status-filter' ),
+		uploadedFromFilter: document.getElementById( 'uplink-mbe-uploaded-from-filter' ),
+		uploadedToFilter: document.getElementById( 'uplink-mbe-uploaded-to-filter' ),
+		widthMinFilter: document.getElementById( 'uplink-mbe-width-min-filter' ),
+		widthMaxFilter: document.getElementById( 'uplink-mbe-width-max-filter' ),
+		heightMinFilter: document.getElementById( 'uplink-mbe-height-min-filter' ),
+		heightMaxFilter: document.getElementById( 'uplink-mbe-height-max-filter' ),
+		fileSizeMinFilter: document.getElementById( 'uplink-mbe-file-size-min-filter' ),
+		fileSizeMaxFilter: document.getElementById( 'uplink-mbe-file-size-max-filter' ),
+		missingAltFilter: document.getElementById( 'uplink-mbe-missing-alt-filter' ),
 		clearFilters: document.getElementById( 'uplink-mbe-clear-filters' ),
 		drawer: document.getElementById( 'uplink-mbe-library-drawer' ),
 		drawerToggle: document.getElementById( 'uplink-mbe-library-drawer-toggle' ),
-		drawerPin: document.getElementById( 'uplink-mbe-library-drawer-pin' ),
 		drawerPanel: document.getElementById( 'uplink-mbe-library-drawer-panel' ),
 		drawerSummary: document.getElementById( 'uplink-mbe-library-drawer-summary' ),
+		displayOptionsToggle: document.getElementById( 'uplink-mbe-display-options-toggle' ),
+		displayOptions: document.getElementById( 'uplink-mbe-display-options' ),
+		displayToggles: Array.from( document.querySelectorAll( '[data-display-field]' ) ),
 		listView: document.getElementById( 'uplink-mbe-list-view' ),
 		gridView: document.getElementById( 'uplink-mbe-grid-view' ),
+		masonryView: document.getElementById( 'uplink-mbe-masonry-view' ),
 		selectionTools: document.getElementById( 'uplink-mbe-selection-tools' ),
 		selectionCount: document.getElementById( 'uplink-mbe-selection-count' ),
 		bulkCollection: document.getElementById( 'uplink-mbe-bulk-collection' ),
@@ -60,6 +83,7 @@
 		attachmentPrevious: document.getElementById( 'uplink-mbe-attachment-previous' ),
 		attachmentNext: document.getElementById( 'uplink-mbe-attachment-next' ),
 		attachmentTitle: document.getElementById( 'uplink-mbe-attachment-title' ),
+		attachmentTitleInput: document.getElementById( 'uplink-mbe-attachment-title-input' ),
 		attachmentPosition: document.getElementById( 'uplink-mbe-attachment-position' ),
 		attachmentNotice: document.getElementById( 'uplink-mbe-attachment-notice' ),
 		attachmentPath: document.getElementById( 'uplink-mbe-attachment-path' ),
@@ -68,12 +92,18 @@
 		attachmentSize: document.getElementById( 'uplink-mbe-attachment-size' ),
 		attachmentId: document.getElementById( 'uplink-mbe-attachment-id' ),
 		attachmentAlt: document.getElementById( 'uplink-mbe-attachment-alt' ),
+		attachmentDecorative: document.getElementById( 'uplink-mbe-attachment-decorative' ),
+		attachmentCaption: document.getElementById( 'uplink-mbe-attachment-caption' ),
+		attachmentDescription: document.getElementById( 'uplink-mbe-attachment-description' ),
 		attachmentDimensions: document.getElementById( 'uplink-mbe-attachment-dimensions' ),
 		attachmentDate: document.getElementById( 'uplink-mbe-attachment-date' ),
 		attachmentCollections: document.getElementById( 'uplink-mbe-attachment-collections' ),
 		attachmentUsage: document.getElementById( 'uplink-mbe-attachment-usage' ),
+		attachmentFileTab: document.getElementById( 'uplink-mbe-attachment-file-tab' ),
+		attachmentExifTab: document.getElementById( 'uplink-mbe-attachment-exif-tab' ),
+		attachmentFilePanel: document.getElementById( 'uplink-mbe-attachment-file-panel' ),
+		attachmentExif: document.getElementById( 'uplink-mbe-attachment-exif' ),
 		attachmentSaveAlt: document.getElementById( 'uplink-mbe-attachment-save-alt' ),
-		attachmentEdit: document.getElementById( 'uplink-mbe-attachment-edit' ),
 		attachmentDelete: document.getElementById( 'uplink-mbe-attachment-delete' ),
 		collectionManagerModal: document.getElementById( 'uplink-mbe-collection-manager-modal' ),
 		collectionManagerNotice: document.getElementById( 'uplink-mbe-manager-notice' ),
@@ -104,7 +134,6 @@
 	let galleryCollectionLoaded = 0;
 	let galleryLoadGeneration = 0;
 	let galleryLoading = false;
-	let drawerPinned = false;
 	let draggedCollection = 0;
 	let collectionOrderSaving = false;
 	let collectionPointerDrag = null;
@@ -117,17 +146,39 @@
 		page: 1,
 		search: '',
 		type: '',
-		extension: '',
-		date: '',
+		mimeSubtype: '',
+		uploadedBy: '',
+		attachmentStatus: '',
+		uploadedFrom: '',
+		uploadedTo: '',
+		widthMin: '',
+		widthMax: '',
+		heightMin: '',
+		heightMax: '',
+		fileSizeMin: '',
+		fileSizeMax: '',
+		missingAlt: false,
 		view: 'grid',
+		mode: 'library',
+		healthFilter: '',
+		health: null,
 		collections: [],
 		collapsedCollections: new Set(),
-		months: [],
-		extensions: [],
+		mimeTypes: [],
+		uploaders: [],
 		media: [],
 		counts: { all: 0, uncategorized: 0 },
 		pagination: { page: 1, pages: 1, total: 0 },
 		selected: new Set(),
+		display: {
+			filename: false,
+			author: true,
+			date: true,
+			mime: true,
+			fileSize: true,
+			dimensions: false,
+			exif: false,
+		},
 	};
 
 	function createElement( tag, className, text ) {
@@ -241,6 +292,29 @@
 		return collection ? collection.name : '';
 	}
 
+	function libraryRequestData( page = state.page ) {
+		return {
+			filter: state.filter,
+			collection: state.collection,
+			page,
+			search: state.search,
+			type: state.type,
+			mime_subtype: state.mimeSubtype,
+			uploaded_by: state.uploadedBy,
+			attachment_status: state.attachmentStatus,
+			uploaded_from: state.uploadedFrom,
+			uploaded_to: state.uploadedTo,
+			width_min: state.widthMin,
+			width_max: state.widthMax,
+			height_min: state.heightMin,
+			height_max: state.heightMax,
+			file_size_min: state.fileSizeMin,
+			file_size_max: state.fileSizeMax,
+			missing_alt: state.missingAlt ? '1' : '',
+			health_filter: 'health' === state.mode ? state.healthFilter : '',
+		};
+	}
+
 	async function loadState() {
 		if ( ! config.pagination ) {
 			state.page = 1;
@@ -248,15 +322,7 @@
 		const generation = ++loadGeneration;
 		elements.grid.replaceChildren( createElement( 'p', 'uplink-mbe-loading', config.strings.loading ) );
 		try {
-			const data = await request( 'uplink_mbe_native_state', {
-				filter: state.filter,
-				collection: state.collection,
-				page: state.page,
-				search: state.search,
-				type: state.type,
-				extension: state.extension,
-				date: state.date,
-			} );
+			const data = await request( 'uplink_mbe_native_state', libraryRequestData() );
 			if ( generation !== loadGeneration ) {
 				return;
 			}
@@ -282,14 +348,15 @@
 			state.media = data.media || [];
 		}
 		state.counts = data.counts || state.counts;
-		state.months = data.months || state.months;
-		state.extensions = data.extensions || state.extensions;
+		state.mimeTypes = data.mimeTypes || state.mimeTypes;
+		state.uploaders = data.uploaders || state.uploaders;
 		state.pagination = data.pagination || state.pagination;
 		state.page = state.pagination.page || state.page;
 	}
 
 	function render() {
 		renderTree();
+		renderHealthNavigation();
 		renderLibraryControls();
 		renderBulkCollections();
 		renderGrid();
@@ -523,89 +590,98 @@
 
 	function renderLibraryControls() {
 		elements.grid.classList.toggle( 'is-list-view', 'list' === state.view );
+		elements.grid.classList.toggle( 'is-masonry-view', 'masonry' === state.view );
 		elements.listView.setAttribute( 'aria-pressed', 'list' === state.view ? 'true' : 'false' );
 		elements.gridView.setAttribute( 'aria-pressed', 'grid' === state.view ? 'true' : 'false' );
+		elements.masonryView.setAttribute( 'aria-pressed', 'masonry' === state.view ? 'true' : 'false' );
 		elements.listView.classList.toggle( 'is-active', 'list' === state.view );
 		elements.gridView.classList.toggle( 'is-active', 'grid' === state.view );
+		elements.masonryView.classList.toggle( 'is-active', 'masonry' === state.view );
 		elements.gridSize.disabled = 'list' === state.view;
 		elements.gridSize.closest( '.uplink-mbe-grid-size-control' )?.classList.toggle( 'is-disabled', 'list' === state.view );
+		elements.displayToggles.forEach( ( toggle ) => {
+			toggle.checked = Boolean( state.display[ toggle.dataset.displayField ] );
+		} );
 		elements.typeFilter.value = state.type;
 
-		const selectedExtension = state.extension;
-		elements.extensionFilter.replaceChildren();
-		const allExtensions = createElement( 'option', '', elements.extensionFilter.dataset.allExtensions || 'All extensions' );
-		allExtensions.value = '';
-		elements.extensionFilter.append( allExtensions );
-		state.extensions.forEach( ( extension ) => {
-			const option = createElement( 'option', '', extension.label );
-			option.value = extension.value;
-			elements.extensionFilter.append( option );
+		const selectedMime = state.mimeSubtype;
+		elements.mimeFilter.replaceChildren();
+		const allMimeTypes = createElement( 'option', '', elements.mimeFilter.dataset.allMimeTypes || 'All' );
+		allMimeTypes.value = '';
+		elements.mimeFilter.append( allMimeTypes );
+		state.mimeTypes.filter( ( mime ) => ! state.type || mime.type === state.type ).forEach( ( mime ) => {
+			const option = createElement( 'option', '', mime.label );
+			option.value = mime.value;
+			elements.mimeFilter.append( option );
 		} );
-		elements.extensionFilter.value = selectedExtension;
+		elements.mimeFilter.value = selectedMime;
 
-		const selectedDate = state.date;
-		elements.dateFilter.replaceChildren();
-		const allDates = createElement( 'option', '', elements.dateFilter.dataset.allDates || 'All dates' );
-		allDates.value = '';
-		elements.dateFilter.append( allDates );
-		state.months.forEach( ( month ) => {
-			const option = createElement( 'option', '', month.label );
-			option.value = month.value;
-			elements.dateFilter.append( option );
+		const selectedUploader = String( state.uploadedBy );
+		elements.uploaderFilter.replaceChildren();
+		const allUploaders = createElement( 'option', '', elements.uploaderFilter.dataset.allUploaders || 'All' );
+		allUploaders.value = '';
+		elements.uploaderFilter.append( allUploaders );
+		state.uploaders.forEach( ( uploader ) => {
+			const option = createElement( 'option', '', uploader.label );
+			option.value = String( uploader.value );
+			elements.uploaderFilter.append( option );
 		} );
-		elements.dateFilter.value = selectedDate;
+		elements.uploaderFilter.value = selectedUploader;
+		elements.attachmentStatusFilter.value = state.attachmentStatus;
+		elements.uploadedFromFilter.value = state.uploadedFrom;
+		elements.uploadedToFilter.value = state.uploadedTo;
+		elements.widthMinFilter.value = state.widthMin;
+		elements.widthMaxFilter.value = state.widthMax;
+		elements.heightMinFilter.value = state.heightMin;
+		elements.heightMaxFilter.value = state.heightMax;
+		elements.fileSizeMinFilter.value = state.fileSizeMin;
+		elements.fileSizeMaxFilter.value = state.fileSizeMax;
+		elements.missingAltFilter.checked = state.missingAlt;
 		elements.searchInput.value = state.search;
-		const hasActiveFilters = Boolean( state.type || state.extension || state.date || state.search );
+		const hasActiveFilters = activeFilterCount() > 0;
 		elements.clearFilters.disabled = ! hasActiveFilters;
 		elements.clearFilters.classList.toggle( 'is-active', hasActiveFilters );
 		updateDrawerSummary();
 	}
 
 	function setDrawerOpen( open ) {
-		if ( drawerPinned && ! open ) {
-			return;
-		}
 		elements.drawer.classList.toggle( 'is-open', open );
 		elements.drawerPanel.hidden = ! open;
 		elements.drawerToggle.setAttribute( 'aria-expanded', String( open ) );
-		elements.drawerToggle.setAttribute( 'aria-label', open ? config.strings.closeDrawer : config.strings.openDrawer );
+		if ( open ) {
+			setDisplayOptionsOpen( false );
+		}
 	}
 
-	function setDrawerPinned( pinned, persist = true ) {
-		drawerPinned = Boolean( pinned );
-		elements.drawer.classList.toggle( 'is-pinned', drawerPinned );
-		elements.drawerPin.setAttribute( 'aria-pressed', String( drawerPinned ) );
-		elements.drawerPin.setAttribute( 'aria-label', drawerPinned ? config.strings.unpinDrawer : config.strings.pinDrawer );
-		elements.drawerPin.title = drawerPinned ? config.strings.unpinDrawer : config.strings.pinDrawer;
-		elements.drawerToggle.setAttribute( 'aria-disabled', String( drawerPinned ) );
-		if ( drawerPinned ) {
-			setDrawerOpen( true );
-		} else {
+	function setDisplayOptionsOpen( open ) {
+		elements.displayOptions.hidden = ! open;
+		elements.displayOptionsToggle.setAttribute( 'aria-expanded', String( open ) );
+		if ( open ) {
 			setDrawerOpen( false );
-		}
-		if ( persist ) {
-			try {
-				window.localStorage.setItem( 'uplinkMbeDrawerPinned', drawerPinned ? 'true' : 'false' );
-			} catch ( error ) {
-				// Storage can be unavailable in privacy-restricted browser sessions.
-			}
 		}
 	}
 
 	function updateDrawerSummary() {
-		const filterCount = [ state.type, state.extension, state.date ].filter( Boolean ).length;
-		const parts = [];
-		if ( filterCount ) {
-			parts.push( `${ filterCount } ${ 1 === filterCount ? config.strings.filterActive : config.strings.filtersActive }` );
-		}
-		if ( state.search ) {
-			parts.push( config.strings.searchActive );
-		}
-		if ( state.selected.size ) {
-			parts.push( `${ state.selected.size } ${ config.strings.selected }` );
-		}
-		elements.drawerSummary.textContent = parts.join( ' · ' );
-		elements.drawerSummary.hidden = ! parts.length;
+		const filterCount = activeFilterCount();
+		elements.drawerSummary.textContent = filterCount ? String( filterCount ) : '';
+		elements.drawerSummary.hidden = ! filterCount;
+		elements.drawerToggle.classList.toggle( 'is-active', Boolean( filterCount ) );
+	}
+
+	function activeFilterCount() {
+		return [
+			state.type,
+			state.mimeSubtype,
+			state.uploadedBy,
+			state.attachmentStatus,
+			state.uploadedFrom,
+			state.uploadedTo,
+			state.widthMin || state.widthMax,
+			state.heightMin || state.heightMax,
+			state.fileSizeMin || state.fileSizeMax,
+			state.missingAlt,
+			state.search,
+		].filter( Boolean ).length;
 	}
 
 	function makeFilterButton( label, count, filter, collection = 0, icon = 'portfolio' ) {
@@ -858,6 +934,77 @@
 		elements.tree.append( list );
 	}
 
+	function renderHealthNavigation() {
+		if ( ! state.health ) {
+			return;
+		}
+		const filters = [
+			[ 'all_issues', config.strings.allIssues, config.strings.allIssuesDescription ],
+			[ 'broken', config.strings.brokenFile, config.strings.brokenFileDescription ],
+			[ 'missing_alt', config.strings.missingAlt, config.strings.missingAltDescription ],
+			[ 'missing_sizes', config.strings.missingSizes, config.strings.missingSizesDescription ],
+			[ 'oversized', config.strings.oversized, config.strings.oversizedDescription ],
+			[ 'obsolete_format', config.strings.obsoleteFormat, config.strings.obsoleteFormatDescription ],
+			[ 'decorative', config.strings.decorative, config.strings.decorativeDescription ],
+			[ 'healthy', config.strings.healthy, config.strings.healthyDescription ],
+		];
+		elements.healthNavigation.replaceChildren();
+		filters.forEach( ( [ key, label, description ] ) => {
+			const button = createElement( 'button', 'uplink-mbe-health-filter' );
+			button.type = 'button';
+			const labelElement = createElement( 'span', 'uplink-mbe-health-label', label );
+			button.classList.toggle( 'is-active', state.healthFilter === key );
+			button.append( labelElement, createElement( 'span', 'uplink-mbe-health-count', String( state.health.counts?.[ key ] || 0 ) ) );
+			button.addEventListener( 'click', () => {
+				state.healthFilter = key;
+				state.page = 1;
+				renderHealthNavigation();
+				loadState();
+			} );
+			elements.healthNavigation.append( button );
+		} );
+		const activeFilter = filters.find( ( [ key ] ) => key === state.healthFilter ) || filters[ 0 ];
+		elements.healthDescription.textContent = activeFilter[ 2 ];
+		elements.healthDescription.hidden = false;
+		const issueCount = Number( state.health.counts?.all_issues || 0 );
+		elements.healthTabCount.textContent = String( issueCount );
+		const total = Number( state.health.total || 0 );
+		const healthy = Number( state.health.counts?.healthy || 0 );
+		elements.healthProgress.style.width = `${ total ? Math.round( ( healthy / total ) * 100 ) : 100 }%`;
+		elements.healthStatus.textContent = `${ healthy } of ${ total } ${ config.strings.healthy } · ${ config.strings.scannedNow }`;
+	}
+
+	async function loadHealth( force = false ) {
+		elements.healthRescan.disabled = true;
+		try {
+			state.health = await request( 'uplink_mbe_media_health', { force: force ? '1' : '0' } );
+			renderHealthNavigation();
+		} catch ( error ) {
+			showNotice( error.message, 'error' );
+		} finally {
+			elements.healthRescan.disabled = false;
+		}
+	}
+
+	async function setWorkspaceMode( mode ) {
+		state.mode = 'health' === mode ? 'health' : 'library';
+		const healthMode = 'health' === state.mode;
+		state.filter = 'all';
+		state.collection = 0;
+		elements.libraryTab.setAttribute( 'aria-selected', String( ! healthMode ) );
+		elements.healthTab.setAttribute( 'aria-selected', String( healthMode ) );
+		elements.libraryNavigation.hidden = healthMode;
+		elements.healthNavigation.hidden = ! healthMode;
+		elements.healthDescription.hidden = ! healthMode;
+		elements.healthSummary.hidden = ! healthMode;
+		state.healthFilter = healthMode ? ( state.healthFilter || 'all_issues' ) : '';
+		state.page = 1;
+		if ( healthMode ) {
+			await loadHealth();
+		}
+		loadState();
+	}
+
 	function collectionRow( collection, hasChildren = false ) {
 		const row = createElement( 'div', 'uplink-mbe-collection-row' );
 		row.dataset.collectionId = String( collection.id );
@@ -1071,10 +1218,24 @@
 			title.id = `uplink-mbe-media-title-${ media.id }`;
 			card.setAttribute( 'aria-labelledby', title.id );
 			title.addEventListener( 'click', ( event ) => activateMedia( event, media, mediaIndex, title ) );
-			details.append( title, createElement( 'span', 'uplink-mbe-media-filename', media.filename ) );
-			const listMeta = createElement( 'span', 'uplink-mbe-media-list-meta' );
-			listMeta.textContent = [ media.fileType, media.dimensions, media.date ].filter( ( value ) => value && '—' !== value ).join( ' · ' );
-			details.append( listMeta );
+			details.append( title );
+			const metadata = createElement( 'div', 'uplink-mbe-media-card-meta' );
+			const metadataValues = {
+				filename: media.filename,
+				author: media.author,
+				date: media.date,
+				mime: media.mime,
+				fileSize: media.fileSize,
+				dimensions: media.dimensions,
+			};
+			Object.entries( metadataValues ).forEach( ( [ field, value ] ) => {
+				if ( state.display[ field ] && value && '—' !== value ) {
+					metadata.append( createElement( 'span', `uplink-mbe-media-meta-${ field }`, value ) );
+				}
+			} );
+			if ( metadata.childElementCount ) {
+				details.append( metadata );
+			}
 
 			const badges = createElement( 'div', 'uplink-mbe-media-badges' );
 			media.collections.forEach( ( id ) => {
@@ -1102,6 +1263,18 @@
 				altIcon.setAttribute( 'aria-hidden', 'true' );
 				altStatus.append( altIcon );
 				footerStatus.append( altStatus );
+			}
+			if ( Array.isArray( media.exif ) && media.exif.length ) {
+				const exifStatus = createElement( 'span', 'uplink-mbe-exif-status' );
+				exifStatus.setAttribute( 'role', 'img' );
+				exifStatus.setAttribute( 'aria-label', config.strings.exifAvailable );
+				exifStatus.title = config.strings.exifAvailable;
+				const exifIcon = document.createElement( 'img' );
+				exifIcon.src = config.exifIconUrl;
+				exifIcon.alt = '';
+				exifIcon.setAttribute( 'aria-hidden', 'true' );
+				exifStatus.append( exifIcon );
+				footerStatus.append( exifStatus );
 			}
 			if ( media.attached ) {
 				const attachedStatus = createElement( 'span', 'uplink-mbe-attached-status dashicons dashicons-paperclip' );
@@ -1150,9 +1323,6 @@
 		const count = state.selected.size;
 		elements.selectionTools.hidden = 0 === count;
 		elements.selectionCount.textContent = `${ count } ${ config.strings.selected }`;
-		if ( 0 < count && 0 === previousSelectionCount ) {
-			setDrawerOpen( true );
-		}
 		previousSelectionCount = count;
 		updateDrawerSummary();
 	}
@@ -1227,15 +1397,7 @@
 		elements.pagination.classList.add( 'is-infinite-loading' );
 		elements.pagination.textContent = config.strings.loadingMore;
 		try {
-			const data = await request( 'uplink_mbe_native_state', {
-				filter: state.filter,
-				collection: state.collection,
-				page: state.pagination.page + 1,
-				search: state.search,
-				type: state.type,
-				extension: state.extension,
-				date: state.date,
-			} );
+			const data = await request( 'uplink_mbe_native_state', libraryRequestData( state.pagination.page + 1 ) );
 			if ( generation !== loadGeneration ) {
 				return;
 			}
@@ -1447,9 +1609,30 @@
 	function openAttachmentModal( media, trigger ) {
 		attachmentTrigger = trigger;
 		showAttachment( media );
+		setAttachmentMetadataTab( 'file' );
 		elements.attachmentModal.hidden = false;
+		elements.attachmentModal.classList.add( 'is-expanded' );
+		elements.wrap.classList.add( 'has-attachment-inspector' );
 		document.body.classList.add( 'uplink-mbe-modal-open' );
 		window.setTimeout( () => elements.attachmentModal.querySelector( '[data-attachment-close]' ).focus(), 0 );
+	}
+
+	function setAttachmentMetadataTab( requestedTab, moveFocus = false ) {
+		const exifAvailable = ! elements.attachmentExifTab.hidden;
+		const activeTab = 'exif' === requestedTab && exifAvailable ? 'exif' : 'file';
+		const tabs = [
+			[ 'file', elements.attachmentFileTab, elements.attachmentFilePanel ],
+			[ 'exif', elements.attachmentExifTab, elements.attachmentExif ],
+		];
+		tabs.forEach( ( [ name, tab, panel ] ) => {
+			const selected = name === activeTab;
+			tab.setAttribute( 'aria-selected', selected ? 'true' : 'false' );
+			tab.tabIndex = selected ? 0 : -1;
+			panel.hidden = ! selected;
+		} );
+		if ( moveFocus ) {
+			( 'exif' === activeTab ? elements.attachmentExifTab : elements.attachmentFileTab ).focus();
+		}
 	}
 
 	function showAttachment( media ) {
@@ -1463,14 +1646,31 @@
 		image.alt = media.alt || '';
 		elements.attachmentPreview.append( image );
 		elements.attachmentTitle.textContent = media.title;
+		elements.attachmentTitleInput.value = media.title || '';
 		elements.attachmentPath.textContent = media.filePath || media.filename;
 		elements.attachmentType.textContent = media.fileType || '—';
 		elements.attachmentSize.textContent = media.fileSize || '—';
 		elements.attachmentId.textContent = `ID ${ media.id }`;
 		elements.attachmentAlt.value = media.alt || '';
+		elements.attachmentDecorative.checked = Boolean( media.decorative );
+		elements.attachmentAlt.disabled = Boolean( media.decorative );
+		elements.attachmentCaption.value = media.caption || '';
+		elements.attachmentDescription.value = media.description || '';
 		elements.attachmentDate.textContent = media.date || '—';
 		elements.attachmentDimensions.textContent = media.dimensions || '—';
 		elements.attachmentCollections.replaceChildren();
+		const exifList = elements.attachmentExif.querySelector( 'dl' );
+		exifList.replaceChildren();
+		( media.exif || [] ).forEach( ( item ) => {
+			const row = createElement( 'div' );
+			row.append( createElement( 'dt', '', item.label ), createElement( 'dd', '', item.value ) );
+			exifList.append( row );
+		} );
+		const hasExif = Boolean( state.display.exif && exifList.childElementCount );
+		elements.attachmentExifTab.hidden = ! hasExif;
+		if ( ! hasExif && 'true' === elements.attachmentExifTab.getAttribute( 'aria-selected' ) ) {
+			setAttachmentMetadataTab( 'file' );
+		}
 		elements.attachmentUsage.className = 'uplink-mbe-usage-status is-checking';
 		elements.attachmentUsage.textContent = config.strings.checkingUsage;
 
@@ -1481,8 +1681,6 @@
 			elements.attachmentCollections.textContent = config.strings.uncategorized;
 		}
 
-		elements.attachmentEdit.href = media.editUrl || media.url;
-		elements.attachmentEdit.hidden = ! ( media.editUrl || media.url );
 		elements.attachmentDelete.hidden = ! media.canDelete;
 		updateAttachmentNavigation();
 		request( 'uplink_mbe_attachment_usage', { attachment_id: requestedAttachment } ).then( ( data ) => {
@@ -1569,7 +1767,7 @@
 			return;
 		}
 
-		if ( elements.attachmentAlt.value !== ( currentAttachment.alt || '' ) ) {
+		if ( attachmentIsDirty() ) {
 			const saved = await saveAttachmentAlt( false );
 			if ( ! saved ) {
 				return;
@@ -1595,15 +1793,7 @@
 		attachmentNavigationBusy = true;
 		updateAttachmentNavigation();
 		try {
-			const data = await request( 'uplink_mbe_native_state', {
-				filter: state.filter,
-				collection: state.collection,
-				page: targetPage,
-				search: state.search,
-				type: state.type,
-				extension: state.extension,
-				date: state.date,
-			} );
+			const data = await request( 'uplink_mbe_native_state', libraryRequestData( targetPage ) );
 			const previousLength = state.media.length;
 			applyStateData( data, ! config.pagination );
 			if ( config.pagination ) {
@@ -1632,12 +1822,30 @@
 		++usageGeneration;
 		clearAttachmentNotice();
 		elements.attachmentModal.hidden = true;
-		document.body.classList.remove( 'uplink-mbe-modal-open' );
+		elements.attachmentModal.classList.remove( 'is-expanded' );
+		elements.wrap.classList.remove( 'has-attachment-inspector' );
+		if ( elements.modal.hidden && elements.collectionManagerModal?.hidden && elements.childDeleteModal?.hidden && elements.galleryModal?.hidden ) {
+			document.body.classList.remove( 'uplink-mbe-modal-open' );
+		}
 		if ( attachmentTrigger ) {
 			attachmentTrigger.focus();
 		}
 		attachmentTrigger = null;
 		currentAttachment = null;
+	}
+
+	function handleAttachmentClose() {
+		closeAttachmentModal();
+	}
+
+	function attachmentIsDirty() {
+		return Boolean( currentAttachment ) && (
+			elements.attachmentTitleInput.value !== ( currentAttachment.title || '' ) ||
+			elements.attachmentAlt.value !== ( currentAttachment.alt || '' ) ||
+			elements.attachmentDecorative.checked !== Boolean( currentAttachment.decorative ) ||
+			elements.attachmentCaption.value !== ( currentAttachment.caption || '' ) ||
+			elements.attachmentDescription.value !== ( currentAttachment.description || '' )
+		);
 	}
 
 	async function saveAttachmentAlt( announce = true ) {
@@ -1647,9 +1855,14 @@
 		try {
 			const data = await request( 'uplink_mbe_update_attachment', {
 				attachment_id: currentAttachment.id,
+				title: elements.attachmentTitleInput.value,
 				alt_text: elements.attachmentAlt.value,
+				decorative: elements.attachmentDecorative.checked ? '1' : '0',
+				caption: elements.attachmentCaption.value,
+				description: elements.attachmentDescription.value,
 			} );
-			currentAttachment.alt = data.alt || '';
+			Object.assign( currentAttachment, data );
+			elements.attachmentTitle.textContent = currentAttachment.title;
 			const cardImage = elements.grid.querySelector( `[data-media-id="${ currentAttachment.id }"] .uplink-mbe-media-preview img` );
 			if ( cardImage ) {
 				cardImage.alt = currentAttachment.alt;
@@ -1727,36 +1940,87 @@
 	} );
 	elements.typeFilter.addEventListener( 'change', () => {
 		state.type = elements.typeFilter.value;
+		if ( state.mimeSubtype && ! state.mimeSubtype.startsWith( `${ state.type }/` ) ) {
+			state.mimeSubtype = '';
+		}
 		state.page = 1;
 		loadState();
 	} );
-	elements.extensionFilter.addEventListener( 'change', () => {
-		state.extension = elements.extensionFilter.value;
-		state.page = 1;
-		loadState();
-	} );
-	elements.dateFilter.addEventListener( 'change', () => {
-		state.date = elements.dateFilter.value;
-		state.page = 1;
-		loadState();
+	[
+		[ elements.mimeFilter, 'mimeSubtype', false ],
+		[ elements.uploaderFilter, 'uploadedBy', false ],
+		[ elements.attachmentStatusFilter, 'attachmentStatus', false ],
+		[ elements.uploadedFromFilter, 'uploadedFrom', false ],
+		[ elements.uploadedToFilter, 'uploadedTo', false ],
+		[ elements.widthMinFilter, 'widthMin', false ],
+		[ elements.widthMaxFilter, 'widthMax', false ],
+		[ elements.heightMinFilter, 'heightMin', false ],
+		[ elements.heightMaxFilter, 'heightMax', false ],
+		[ elements.fileSizeMinFilter, 'fileSizeMin', false ],
+		[ elements.fileSizeMaxFilter, 'fileSizeMax', false ],
+		[ elements.missingAltFilter, 'missingAlt', true ],
+	].forEach( ( [ control, key, checkbox ] ) => {
+		control.addEventListener( 'change', () => {
+			state[ key ] = checkbox ? control.checked : control.value;
+			state.page = 1;
+			loadState();
+		} );
 	} );
 	elements.clearFilters.addEventListener( 'click', () => {
 		state.type = '';
-		state.extension = '';
-		state.date = '';
+		state.mimeSubtype = '';
+		state.uploadedBy = '';
+		state.attachmentStatus = '';
+		state.uploadedFrom = '';
+		state.uploadedTo = '';
+		state.widthMin = '';
+		state.widthMax = '';
+		state.heightMin = '';
+		state.heightMax = '';
+		state.fileSizeMin = '';
+		state.fileSizeMax = '';
+		state.missingAlt = false;
 		state.search = '';
 		elements.searchInput.value = '';
 		state.page = 1;
 		loadState();
 	} );
 	elements.drawerToggle.addEventListener( 'click', () => {
-		if ( ! drawerPinned ) {
-			setDrawerOpen( 'true' !== elements.drawerToggle.getAttribute( 'aria-expanded' ) );
-		}
+		setDrawerOpen( 'true' !== elements.drawerToggle.getAttribute( 'aria-expanded' ) );
 	} );
-	elements.drawerPin.addEventListener( 'click', () => setDrawerPinned( ! drawerPinned ) );
+	elements.libraryTab.addEventListener( 'click', () => setWorkspaceMode( 'library' ) );
+	elements.healthTab.addEventListener( 'click', () => setWorkspaceMode( 'health' ) );
+	elements.healthRescan.addEventListener( 'click', async () => {
+		await loadHealth( true );
+		state.page = 1;
+		loadState();
+	} );
+	elements.displayOptionsToggle.addEventListener( 'click', () => {
+		setDisplayOptionsOpen( 'true' !== elements.displayOptionsToggle.getAttribute( 'aria-expanded' ) );
+	} );
+	elements.drawerPanel.querySelector( '[data-filter-close]' )?.addEventListener( 'click', () => setDrawerOpen( false ) );
+	elements.displayOptions.querySelector( '[data-display-close]' )?.addEventListener( 'click', () => setDisplayOptionsOpen( false ) );
+	elements.displayToggles.forEach( ( toggle ) => {
+			toggle.addEventListener( 'change', () => {
+				state.display[ toggle.dataset.displayField ] = toggle.checked;
+			try {
+				window.localStorage.setItem( 'uplinkMbeDisplay', JSON.stringify( state.display ) );
+			} catch ( error ) {
+				// Storage can be unavailable in privacy-restricted browser sessions.
+			}
+			if ( 'exif' === toggle.dataset.displayField && currentAttachment ) {
+				const hasExif = Boolean( toggle.checked && elements.attachmentExif.querySelector( 'dl' )?.childElementCount );
+				elements.attachmentExifTab.hidden = ! hasExif;
+				if ( ! hasExif ) {
+					setAttachmentMetadataTab( 'file' );
+				}
+			} else {
+				renderGrid();
+			}
+		} );
+	} );
 	function setView( view ) {
-		state.view = 'list' === view ? 'list' : 'grid';
+		state.view = [ 'grid', 'list', 'masonry' ].includes( view ) ? view : 'grid';
 		try {
 			window.localStorage.setItem( 'uplinkMbeView', state.view );
 		} catch ( error ) {
@@ -1766,6 +2030,7 @@
 	}
 	elements.listView.addEventListener( 'click', () => setView( 'list' ) );
 	elements.gridView.addEventListener( 'click', () => setView( 'grid' ) );
+	elements.masonryView.addEventListener( 'click', () => setView( 'masonry' ) );
 
 	elements.bulkAdd.addEventListener( 'click', () => {
 		if ( elements.bulkCollection.value ) {
@@ -1815,23 +2080,49 @@
 	} );
 	elements.collectionForm.addEventListener( 'submit', saveCollection );
 	elements.attachmentSaveAlt.addEventListener( 'click', saveAttachmentAlt );
+	elements.attachmentDecorative.addEventListener( 'change', () => {
+		elements.attachmentAlt.disabled = elements.attachmentDecorative.checked;
+		if ( elements.attachmentDecorative.checked ) {
+			elements.attachmentAlt.value = '';
+		}
+	} );
 	elements.gridSize.addEventListener( 'input', () => applyGridSize( elements.gridSize.value ) );
 	elements.infoToggle.addEventListener( 'click', toggleInfoPopup );
 	document.addEventListener( 'click', ( event ) => {
 		if ( ! elements.infoPopup.hidden && ! event.target.closest( '.uplink-mbe-native-title-group' ) ) {
 			closeInfoPopup();
 		}
+		if ( ! event.target.closest( '#uplink-mbe-library-drawer' ) ) {
+			setDrawerOpen( false );
+			setDisplayOptionsOpen( false );
+		}
 	} );
 	elements.attachmentCopy.addEventListener( 'click', copyAttachmentPath );
 	elements.attachmentDelete.addEventListener( 'click', () => currentAttachment && deleteMedia( [ currentAttachment.id ], true ) );
 	elements.attachmentPrevious.addEventListener( 'click', () => navigateAttachment( -1 ) );
 	elements.attachmentNext.addEventListener( 'click', () => navigateAttachment( 1 ) );
+	[ elements.attachmentFileTab, elements.attachmentExifTab ].forEach( ( tab ) => {
+		tab.addEventListener( 'click', () => setAttachmentMetadataTab( tab === elements.attachmentExifTab ? 'exif' : 'file' ) );
+		tab.addEventListener( 'keydown', ( event ) => {
+			if ( ! [ 'ArrowLeft', 'ArrowRight', 'Home', 'End' ].includes( event.key ) ) {
+				return;
+			}
+			event.preventDefault();
+			const target = 'ArrowRight' === event.key || 'End' === event.key ? 'exif' : 'file';
+			setAttachmentMetadataTab( target, true );
+		} );
+	} );
 	elements.modal.querySelectorAll( '[data-modal-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeCollectionModal ) );
-	elements.attachmentModal.querySelectorAll( '[data-attachment-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeAttachmentModal ) );
+	elements.attachmentModal.querySelectorAll( '[data-attachment-close]' ).forEach( ( button ) => button.addEventListener( 'click', handleAttachmentClose ) );
 	elements.collectionManagerModal?.querySelectorAll( '[data-collection-manager-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeCollectionManager ) );
 	elements.childDeleteModal?.querySelectorAll( '[data-child-delete-action]' ).forEach( ( button ) => button.addEventListener( 'click', () => closeChildDeleteModal( button.dataset.childDeleteAction ) ) );
 	elements.galleryModal?.querySelectorAll( '[data-gallery-generator-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeGalleryGenerator ) );
 	document.addEventListener( 'keydown', ( event ) => {
+		if ( 'Escape' === event.key && ( ! elements.drawerPanel.hidden || ! elements.displayOptions.hidden ) ) {
+			setDrawerOpen( false );
+			setDisplayOptionsOpen( false );
+			return;
+		}
 		if ( 'Escape' === event.key && ! elements.infoPopup.hidden ) {
 			closeInfoPopup( true );
 			return;
@@ -1848,7 +2139,7 @@
 			} else if ( elements.childDeleteModal && ! elements.childDeleteModal.hidden ) {
 				closeChildDeleteModal();
 			} else if ( ! elements.attachmentModal.hidden ) {
-				closeAttachmentModal();
+				handleAttachmentClose();
 			} else if ( ! elements.modal.hidden ) {
 				closeCollectionModal();
 			} else if ( elements.collectionManagerModal && ! elements.collectionManagerModal.hidden ) {
@@ -1865,12 +2156,9 @@
 				multiple: true,
 			} );
 			frame.on( 'open', () => {
-				document.body.classList.add( 'uplink-mbe-upload-only' );
 				window.setTimeout( () => frame.content.mode( 'upload' ), 0 );
 			} );
-			frame.on( 'close', () => document.body.classList.remove( 'uplink-mbe-upload-only' ) );
 			frame.on( 'select', async () => {
-				document.body.classList.remove( 'uplink-mbe-upload-only' );
 				const ids = frame.state().get( 'selection' ).map( ( attachment ) => attachment.id );
 				if ( ids.length && 'collection' === state.filter && state.collection ) {
 					await assignMedia( ids, state.collection, 'add' );
@@ -1889,16 +2177,23 @@
 		// Use the 240px default when browser storage is unavailable.
 	}
 	try {
-		state.view = 'list' === window.localStorage.getItem( 'uplinkMbeView' ) ? 'list' : 'grid';
+		const savedView = window.localStorage.getItem( 'uplinkMbeView' );
+		state.view = [ 'grid', 'list', 'masonry' ].includes( savedView ) ? savedView : 'grid';
 	} catch ( error ) {
 		state.view = 'grid';
 	}
 	try {
-		drawerPinned = 'true' === window.localStorage.getItem( 'uplinkMbeDrawerPinned' );
+		const savedDisplay = JSON.parse( window.localStorage.getItem( 'uplinkMbeDisplay' ) || '{}' );
+		if ( savedDisplay && 'object' === typeof savedDisplay ) {
+			Object.keys( state.display ).forEach( ( field ) => {
+				if ( 'boolean' === typeof savedDisplay[ field ] ) {
+					state.display[ field ] = savedDisplay[ field ];
+				}
+			} );
+		}
 	} catch ( error ) {
-		drawerPinned = false;
+		// Keep the default display fields when saved preferences are invalid.
 	}
-	setDrawerPinned( drawerPinned, false );
 	applyGridSize( savedGridSize, false );
 	loadState();
 }() );

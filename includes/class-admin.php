@@ -15,8 +15,8 @@ final class Admin {
 
 	public function menu(): void {
 		add_media_page(
-			__( 'Media Bridge for Etch', 'media-bridge-for-etch' ),
-			__( 'Media Bridge', 'media-bridge-for-etch' ),
+			__( 'Uplink Media Bridge for Etch', 'media-bridge-for-etch' ),
+			__( 'Uplink Media Bridge', 'media-bridge-for-etch' ),
 			'manage_options',
 			'media-bridge-for-etch',
 			array( $this, 'render' )
@@ -63,6 +63,8 @@ final class Admin {
 		$dark_surface    = $this->accessible_color( $input['dark_surface'] ?? '', '#f0f0f1', $defaults['dark_surface'] );
 		$light_accent    = $this->accessible_color( $input['light_accent'] ?? '', '#ffffff', $defaults['light_accent'] );
 		$dark_accent     = $this->accessible_color( $input['dark_accent'] ?? '', $dark_surface, $defaults['dark_accent'] );
+		$light_accent_icon = $this->accessible_color( $input['light_accent_icon'] ?? '', $light_accent, $defaults['light_accent_icon'], 3.0 );
+		$dark_accent_icon  = $this->accessible_color( $input['dark_accent_icon'] ?? '', $dark_accent, $defaults['dark_accent_icon'], 3.0 );
 		return array(
 			'enabled'          => empty( $input['enabled'] ) ? 0 : 1,
 			'provider'         => $provider,
@@ -72,12 +74,16 @@ final class Admin {
 			'parent_count_display' => $parent_count_display,
 			'appearance'       => $appearance,
 			'light_accent'     => $light_accent,
+			'light_accent_icon' => $light_accent_icon,
 			'dark_accent'      => $dark_accent,
+			'dark_accent_icon' => $dark_accent_icon,
 			'dark_background'  => $dark_background,
 			'dark_surface'     => $dark_surface,
 			'manager_label'    => $manager_label,
 			'default_media_screen' => empty( $input['default_media_screen'] ) ? 0 : 1,
 			'collection_gallery' => empty( $input['collection_gallery'] ) ? 0 : 1,
+			'exif_dynamic_data' => empty( $input['exif_dynamic_data'] ) ? 0 : 1,
+			'exif_gps'         => empty( $input['exif_gps'] ) ? 0 : 1,
 			'delete_data_on_deactivation' => empty( $input['delete_data_on_deactivation'] ) ? 0 : 1,
 			'delete_data_on_uninstall' => empty( $input['delete_data_on_uninstall'] ) ? 0 : 1,
 			'deep_folder_mode' => 'nearest_parent',
@@ -88,8 +94,8 @@ final class Admin {
 		if ( 'media_page_media-bridge-for-etch' !== $hook ) {
 			return;
 		}
-		wp_enqueue_style( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.css', array(), UPLINK_MBE_VERSION );
-		wp_enqueue_script( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.js', array(), UPLINK_MBE_VERSION, true );
+		wp_enqueue_style( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.css', array(), UPLINK_MBE_ASSET_VERSION );
+		wp_enqueue_script( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.js', array(), UPLINK_MBE_ASSET_VERSION, true );
 		wp_localize_script(
 			'uplink-mbe-admin',
 			'uplinkMbeAdmin',
@@ -142,17 +148,31 @@ final class Admin {
 		$active_tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'settings';
 		$gallery_enabled = ! empty( $settings['collection_gallery'] );
 		$network_cleanup = is_multisite() ? Data_Cleanup::network_settings() : Data_Cleanup::network_defaults();
-		if ( ! in_array( $active_tab, $gallery_enabled ? array( 'settings', 'gallery' ) : array( 'settings' ), true ) ) {
+		$allowed_tabs = $gallery_enabled ? array( 'settings', 'exif', 'gallery' ) : array( 'settings', 'exif' );
+		if ( ! in_array( $active_tab, $allowed_tabs, true ) ) {
 			$active_tab = 'settings';
 		}
 		?>
 		<div class="wrap uplink-mbe-wrap">
-			<h1><?php esc_html_e( 'Media Bridge for Etch', 'media-bridge-for-etch' ); ?></h1>
-			<p class="uplink-mbe-intro"><?php esc_html_e( 'Manage Etch Collections directly in WordPress, or synchronize them with a supported media folder plugin.', 'media-bridge-for-etch' ); ?></p>
+			<h1 class="screen-reader-text"><?php esc_html_e( 'Uplink Media Bridge for Etch', 'media-bridge-for-etch' ); ?></h1>
+			<header class="uplink-mbe-hero">
+				<div class="uplink-mbe-hero-brand">
+					<span class="uplink-mbe-hero-mark" aria-hidden="true"><img src="<?php echo esc_url( UPLINK_MBE_URL . 'wordpress-org-assets/media-bridge-for-etch-icon.svg' ); ?>" alt="" width="88" height="88"></span>
+					<div>
+						<div class="uplink-mbe-hero-meta"><span class="uplink-mbe-hero-eyebrow"><?php esc_html_e( 'By Stephen Walker', 'media-bridge-for-etch' ); ?></span><span class="uplink-mbe-hero-version"><?php
+							/* translators: %s is the installed plugin version. */
+							printf( esc_html__( 'Version %s', 'media-bridge-for-etch' ), esc_html( UPLINK_MBE_VERSION ) );
+						?></span></div>
+						<div class="uplink-mbe-hero-title" aria-hidden="true"><?php esc_html_e( 'Uplink Media Bridge for Etch', 'media-bridge-for-etch' ); ?></div>
+						<p><?php esc_html_e( 'Organize Etch media collections in WordPress or keep them synchronized with a supported folder plugin.', 'media-bridge-for-etch' ); ?></p>
+					</div>
+				</div>
+			</header>
 
 			<?php $this->notices(); ?>
 			<nav class="nav-tab-wrapper uplink-mbe-tabs" aria-label="<?php esc_attr_e( 'Media Bridge sections', 'media-bridge-for-etch' ); ?>">
 				<a class="nav-tab <?php echo 'settings' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'settings', $this->page_url() ) ); ?>" <?php echo 'settings' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Settings', 'media-bridge-for-etch' ); ?></a>
+				<a class="nav-tab <?php echo 'exif' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'exif', $this->page_url() ) ); ?>" <?php echo 'exif' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Etch EXIF', 'media-bridge-for-etch' ); ?></a>
 				<?php if ( $gallery_enabled ) : ?>
 					<a class="nav-tab <?php echo 'gallery' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'gallery', $this->page_url() ) ); ?>" <?php echo 'gallery' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Gallery & shortcode', 'media-bridge-for-etch' ); ?></a>
 				<?php endif; ?>
@@ -199,9 +219,15 @@ final class Admin {
 								<label for="uplink-mbe-light-accent"><?php esc_html_e( 'Light-mode accent', 'media-bridge-for-etch' ); ?></label>
 								<input type="color" id="uplink-mbe-light-accent" name="uplink_mbe_settings[light_accent]" value="<?php echo esc_attr( $settings['light_accent'] ); ?>">
 								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-light-accent"></output>
+								<label for="uplink-mbe-light-accent-icon"><?php esc_html_e( 'Light-mode icon on accent', 'media-bridge-for-etch' ); ?></label>
+								<input type="color" id="uplink-mbe-light-accent-icon" name="uplink_mbe_settings[light_accent_icon]" value="<?php echo esc_attr( $settings['light_accent_icon'] ); ?>">
+								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-light-accent-icon"></output>
 								<label for="uplink-mbe-dark-accent"><?php esc_html_e( 'Dark-mode accent', 'media-bridge-for-etch' ); ?></label>
 								<input type="color" id="uplink-mbe-dark-accent" name="uplink_mbe_settings[dark_accent]" value="<?php echo esc_attr( $settings['dark_accent'] ); ?>">
 								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-accent"></output>
+								<label for="uplink-mbe-dark-accent-icon"><?php esc_html_e( 'Dark-mode icon on accent', 'media-bridge-for-etch' ); ?></label>
+								<input type="color" id="uplink-mbe-dark-accent-icon" name="uplink_mbe_settings[dark_accent_icon]" value="<?php echo esc_attr( $settings['dark_accent_icon'] ); ?>">
+								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-accent-icon"></output>
 								<label for="uplink-mbe-dark-background"><?php esc_html_e( 'Dark-mode background', 'media-bridge-for-etch' ); ?></label>
 								<input type="color" id="uplink-mbe-dark-background" name="uplink_mbe_settings[dark_background]" value="<?php echo esc_attr( $settings['dark_background'] ); ?>">
 								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-background"></output>
@@ -209,11 +235,20 @@ final class Admin {
 								<input type="color" id="uplink-mbe-dark-surface" name="uplink_mbe_settings[dark_surface]" value="<?php echo esc_attr( $settings['dark_surface'] ); ?>">
 								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-surface"></output>
 							</div>
-							<p class="description"><?php esc_html_e( 'Colors that do not meet the interface contrast requirement are restored to the accessible default when saved.', 'media-bridge-for-etch' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Colors that do not meet the interface contrast requirement are restored to the accessible default when saved. Icon colors are checked against their matching accent.', 'media-bridge-for-etch' ); ?></p>
 						</section>
 						<label for="uplink-mbe-manager-label"><?php esc_html_e( 'Media manager label', 'media-bridge-for-etch' ); ?></label>
 						<input type="text" class="regular-text" id="uplink-mbe-manager-label" name="uplink_mbe_settings[manager_label]" value="<?php echo esc_attr( $settings['manager_label'] ); ?>" maxlength="80">
 						<p class="description"><?php esc_html_e( 'Changes the client-facing Media menu, page title, information popup, and media-selection tab. The default is Etch Collections.', 'media-bridge-for-etch' ); ?></p>
+						<section class="uplink-mbe-color-settings" aria-labelledby="uplink-mbe-exif-settings-title">
+							<h3 id="uplink-mbe-exif-settings-title"><?php esc_html_e( 'Image metadata for Etch', 'media-bridge-for-etch' ); ?></h3>
+							<input type="hidden" name="uplink_mbe_settings[exif_dynamic_data]" value="0">
+							<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[exif_dynamic_data]" value="1" <?php checked( $settings['exif_dynamic_data'] ); ?>><span><?php esc_html_e( 'Expose EXIF on Etch image objects', 'media-bridge-for-etch' ); ?></span></label>
+							<p class="description"><?php esc_html_e( 'Adds an exif object to contextual Etch image data and a global attachment-ID lookup under options.upm.img. No legacy featured-image alias is registered.', 'media-bridge-for-etch' ); ?></p>
+							<input type="hidden" name="uplink_mbe_settings[exif_gps]" value="0">
+							<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[exif_gps]" value="1" <?php checked( $settings['exif_gps'] ); ?>><span><?php esc_html_e( 'Include embedded GPS coordinates in Etch data and the attachment editor', 'media-bridge-for-etch' ); ?></span></label>
+							<p class="description uplink-mbe-warning"><?php esc_html_e( 'Disabled by default. Location metadata can reveal where a photograph was taken.', 'media-bridge-for-etch' ); ?></p>
+						</section>
 						<input type="hidden" name="uplink_mbe_settings[collection_gallery]" value="0">
 						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[collection_gallery]" value="1" <?php checked( $gallery_enabled ); ?>><span><?php esc_html_e( 'Enable Collection Gallery', 'media-bridge-for-etch' ); ?></span></label>
 						<p class="description"><?php esc_html_e( 'Enables the Collection Gallery block, shortcode, visual generator, frontend assets, and gallery documentation.', 'media-bridge-for-etch' ); ?></p>
@@ -330,10 +365,59 @@ final class Admin {
 				</tbody></table><?php endif; ?>
 			</section>
 			<?php endif; ?>
+			<?php elseif ( 'exif' === $active_tab ) : ?>
+				<?php $this->render_exif_docs(); ?>
 			<?php else : ?>
 				<?php $this->render_gallery_docs( $native ); ?>
 			<?php endif; ?>
 		</div>
+		<?php
+	}
+
+	private function render_exif_docs(): void {
+		$fields = array(
+			array( 'attachment_id', __( 'WordPress media attachment ID.', 'media-bridge-for-etch' ) ),
+			array( 'file_format', __( 'Uppercase file extension.', 'media-bridge-for-etch' ) ),
+			array( 'file_size / file_size_bytes', __( 'Readable size and raw byte count.', 'media-bridge-for-etch' ) ),
+			array( 'width / height / dimensions', __( 'Pixel dimensions.', 'media-bridge-for-etch' ) ),
+			array( 'camera_model / lens / iso', __( 'Camera, lens, and ISO values when embedded.', 'media-bridge-for-etch' ) ),
+			array( 'exposure / exposure_display', __( 'Exposure time as seconds and a readable shutter-speed value.', 'media-bridge-for-etch' ) ),
+			array( 'aperture / aperture_display', __( 'Numeric aperture and a readable f-stop.', 'media-bridge-for-etch' ) ),
+			array( 'focal_mm / focal_display', __( 'Numeric focal length and a readable millimeter value.', 'media-bridge-for-etch' ) ),
+			array( 'date_taken / date_taken_iso', __( 'Capture date in readable and ISO 8601 formats.', 'media-bridge-for-etch' ) ),
+			array( 'credit / copyright', __( 'Embedded creator and rights information when available.', 'media-bridge-for-etch' ) ),
+			array( 'alt_text / caption', __( 'Current WordPress accessibility and caption fields.', 'media-bridge-for-etch' ) ),
+			array( 'gps.latitude / gps.longitude / gps.altitude_ft', __( 'Location values when GPS exposure is enabled and the source file contains them.', 'media-bridge-for-etch' ) ),
+		);
+		?>
+		<section class="uplink-mbe-card uplink-mbe-docs">
+			<h2><?php esc_html_e( 'EXIF dynamic data in Etch', 'media-bridge-for-etch' ); ?></h2>
+			<p><?php esc_html_e( 'Media Bridge adds normalized image metadata to Etch. Missing fields resolve to null. WordPress may omit metadata that was removed before upload; Media Bridge reads the retained original image when WordPress generated a scaled derivative.', 'media-bridge-for-etch' ); ?></p>
+			<div class="uplink-mbe-docs-callout">
+				<h3><?php esc_html_e( 'Context-free attachment lookup', 'media-bridge-for-etch' ); ?></h3>
+				<p><?php esc_html_e( 'Use the WordPress attachment ID when an image is selected directly on a page and no template or loop object is available.', 'media-bridge-for-etch' ); ?></p>
+				<p><code>{options.upm.img[123].exif.camera_model}</code></p>
+				<p><code>{options.upm.img[123].exif.aperture_display}</code></p>
+				<p><code>{options.upm.img[123].exif.gps.latitude}</code></p>
+				<p><?php esc_html_e( 'Replace 123 with the attachment ID shown in the WordPress media URL or attachment details.', 'media-bridge-for-etch' ); ?></p>
+			</div>
+			<h3><?php esc_html_e( 'Contextual image objects', 'media-bridge-for-etch' ); ?></h3>
+			<p><?php esc_html_e( 'When an Etch post field or loop item already returns an image object, keep that object’s prefix and append exif plus the field name. In a component, this applies only to an Object prop receiving that enriched image object; a basic scalar prop does not gain EXIF fields.', 'media-bridge-for-etch' ); ?></p>
+			<p><code>{this.acf.photo.exif.camera_model}</code></p>
+			<p><code>{item.acf.photo.exif.focal_display}</code></p>
+			<p><code>{props.photo.exif.date_taken}</code> — <?php esc_html_e( 'Object prop', 'media-bridge-for-etch' ); ?></p>
+			<h3><?php esc_html_e( 'Available EXIF fields', 'media-bridge-for-etch' ); ?></h3>
+			<div class="uplink-mbe-docs-table-wrap">
+				<table class="widefat striped uplink-mbe-docs-table">
+					<thead><tr><th scope="col"><?php esc_html_e( 'Field', 'media-bridge-for-etch' ); ?></th><th scope="col"><?php esc_html_e( 'Value', 'media-bridge-for-etch' ); ?></th></tr></thead>
+					<tbody><?php foreach ( $fields as $field ) : ?><tr><th scope="row"><code><?php echo esc_html( $field[0] ); ?></code></th><td><?php echo esc_html( $field[1] ); ?></td></tr><?php endforeach; ?></tbody>
+				</table>
+			</div>
+			<div class="uplink-mbe-docs-callout">
+				<h3><?php esc_html_e( 'GPS privacy', 'media-bridge-for-etch' ); ?></h3>
+				<p><?php esc_html_e( 'GPS fields are null unless “Expose GPS coordinates” is enabled in Settings. Enable this only when publishing the image location is intentional.', 'media-bridge-for-etch' ); ?></p>
+			</div>
+		</section>
 		<?php
 	}
 
@@ -450,10 +534,10 @@ final class Admin {
 		return admin_url( 'upload.php?page=media-bridge-for-etch' );
 	}
 
-	private function accessible_color( mixed $value, string $against, string $fallback ): string {
+	private function accessible_color( mixed $value, string $against, string $fallback, float $minimum_ratio = 4.5 ): string {
 		$color      = sanitize_hex_color( (string) $value );
 		$background = sanitize_hex_color( $against );
-		if ( ! $color || ! $background || $this->contrast_ratio( $color, $background ) < 4.5 ) {
+		if ( ! $color || ! $background || $this->contrast_ratio( $color, $background ) < $minimum_ratio ) {
 			return $fallback;
 		}
 		return $color;

@@ -1,11 +1,10 @@
 <?php
 /**
- * Plugin Name: Media Bridge for Etch
+ * Plugin Name: Uplink Media Bridge for Etch
  * Description: Manage Etch media collections in WordPress, with optional Wicked Folders or HappyFiles synchronization.
- * Version: 1.5.3
- * Plugin URI: https://uplink.press/code/media-bridge-for-etch/
- * Author: UplinkPress
- * Author URI: https://uplink.press
+ * Version: 2.0.0
+ * Plugin URI: https://uplinkplugins.com/articles/uplink-media-bridge-for-etch-version-2/
+ * Author: Stephen Walker
  * License: GPL-2.0-or-later
  * Requires at least: 7.0
  * Requires PHP: 8.3
@@ -16,7 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'UPLINK_MBE_VERSION', '1.5.3' );
+define( 'UPLINK_MBE_VERSION', '2.0.0' );
+define( 'UPLINK_MBE_ASSET_VERSION', '2.0.0-20260907.17' );
 define( 'UPLINK_MBE_FILE', __FILE__ );
 define( 'UPLINK_MBE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'UPLINK_MBE_URL', plugin_dir_url( __FILE__ ) );
@@ -31,6 +31,7 @@ require_once UPLINK_MBE_PATH . 'includes/class-data-cleanup.php';
 require_once UPLINK_MBE_PATH . 'includes/class-sync-engine.php';
 require_once UPLINK_MBE_PATH . 'includes/class-native-media-library.php';
 require_once UPLINK_MBE_PATH . 'includes/class-collection-gallery.php';
+require_once UPLINK_MBE_PATH . 'includes/class-etch-dynamic-data.php';
 require_once UPLINK_MBE_PATH . 'includes/class-admin.php';
 require_once UPLINK_MBE_PATH . 'includes/class-network-admin.php';
 require_once UPLINK_MBE_PATH . 'includes/class-plugin.php';
