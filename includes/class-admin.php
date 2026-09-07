@@ -157,7 +157,7 @@ final class Admin {
 			<h1 class="screen-reader-text"><?php esc_html_e( 'Uplink Media Bridge for Etch', 'media-bridge-for-etch' ); ?></h1>
 			<header class="uplink-mbe-hero">
 				<div class="uplink-mbe-hero-brand">
-					<span class="uplink-mbe-hero-mark" aria-hidden="true"><img src="<?php echo esc_url( UPLINK_MBE_URL . 'wordpress-org-assets/media-bridge-for-etch-icon.svg' ); ?>" alt="" width="88" height="88"></span>
+					<span class="uplink-mbe-hero-mark" aria-hidden="true"><img src="<?php echo esc_url( UPLINK_MBE_URL . 'assets/media-bridge-for-etch-icon.svg' ); ?>" alt="" width="88" height="88"></span>
 					<div>
 						<div class="uplink-mbe-hero-meta"><span class="uplink-mbe-hero-eyebrow"><?php esc_html_e( 'By Stephen Walker', 'media-bridge-for-etch' ); ?></span><span class="uplink-mbe-hero-version"><?php
 							/* translators: %s is the installed plugin version. */
