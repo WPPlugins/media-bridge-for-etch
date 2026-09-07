@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Uplink Media Bridge for Etch
  * Description: Manage Etch media collections in WordPress, with optional Wicked Folders or HappyFiles synchronization.
- * Version: 2.0.0
+ * Version: 2.0.1
  * Plugin URI: https://uplinkplugins.com/articles/uplink-media-bridge-for-etch-version-2/
  * Author: Stephen Walker
  * License: GPL-2.0-or-later
@@ -15,11 +15,41 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'UPLINK_MBE_VERSION', '2.0.0' );
-define( 'UPLINK_MBE_ASSET_VERSION', '2.0.0-20260907.17' );
+define( 'UPLINK_MBE_VERSION', '2.0.1' );
+define( 'UPLINK_MBE_ASSET_VERSION', '2.0.1-20260907.3' );
 define( 'UPLINK_MBE_FILE', __FILE__ );
 define( 'UPLINK_MBE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'UPLINK_MBE_URL', plugin_dir_url( __FILE__ ) );
+
+/**
+ * Return a Media Bridge library URL for integrations.
+ *
+ * @param int    $attachment_id Attachment to open in the details inspector.
+ * @param string $action        Supported interface action. Currently "upload".
+ */
+function uplink_mbe_get_library_url( int $attachment_id = 0, string $action = '' ): string {
+	$attachment_id = absint( $attachment_id );
+	$action        = 'upload' === sanitize_key( $action ) ? 'upload' : '';
+	$args          = array( 'page' => 'etch-collections' );
+
+	if ( $attachment_id ) {
+		$args['uplink_mbe_attachment'] = $attachment_id;
+	}
+	if ( $action ) {
+		$args['uplink_mbe_action'] = $action;
+	}
+
+	$url = add_query_arg( $args, admin_url( 'upload.php' ) );
+
+	/**
+	 * Filter the Media Bridge library URL used by integrations.
+	 *
+	 * @param string $url           Generated library URL.
+	 * @param int    $attachment_id Attachment requested by the caller, or zero.
+	 * @param string $action        Normalized interface action, or an empty string.
+	 */
+	return (string) apply_filters( 'uplink_mbe_media_library_url', $url, $attachment_id, $action );
+}
 
 require_once UPLINK_MBE_PATH . 'includes/class-provider-interface.php';
 require_once UPLINK_MBE_PATH . 'includes/class-taxonomy-provider.php';

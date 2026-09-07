@@ -28,6 +28,7 @@ final class Native_Media_Library {
 		add_action( 'wp_ajax_uplink_mbe_delete_collection', array( $this, 'ajax_delete_collection' ) );
 		add_action( 'wp_ajax_uplink_mbe_bulk_collections', array( $this, 'ajax_bulk_collections' ) );
 		add_action( 'wp_ajax_uplink_mbe_assign_media', array( $this, 'ajax_assign_media' ) );
+		add_action( 'wp_ajax_uplink_mbe_get_attachment', array( $this, 'ajax_get_attachment' ) );
 		add_action( 'wp_ajax_uplink_mbe_update_attachment', array( $this, 'ajax_update_attachment' ) );
 		add_action( 'wp_ajax_uplink_mbe_attachment_usage', array( $this, 'ajax_attachment_usage' ) );
 		add_action( 'wp_ajax_uplink_mbe_media_health', array( $this, 'ajax_media_health' ) );
@@ -143,9 +144,18 @@ final class Native_Media_Library {
 	}
 
 	public function assets( string $hook ): void {
-		if ( 'media_page_' . self::PAGE_SLUG !== $hook ) {
+		if ( 'media_page_' . self::PAGE_SLUG !== $hook || ! current_user_can( 'upload_files' ) ) {
 			return;
 		}
+
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- These query values only choose the initial non-mutating library view.
+		$initial_attachment_id = isset( $_GET['uplink_mbe_attachment'] ) ? absint( $_GET['uplink_mbe_attachment'] ) : 0;
+		$initial_action        = isset( $_GET['uplink_mbe_action'] ) ? sanitize_key( wp_unslash( $_GET['uplink_mbe_action'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( $initial_attachment_id && ( 'attachment' !== get_post_type( $initial_attachment_id ) || ! current_user_can( 'edit_post', $initial_attachment_id ) ) ) {
+			$initial_attachment_id = 0;
+		}
+		$initial_action = 'upload' === $initial_action ? 'upload' : '';
 
 		wp_enqueue_media();
 		wp_enqueue_style( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.css', array(), UPLINK_MBE_ASSET_VERSION );
@@ -166,6 +176,8 @@ final class Native_Media_Library {
 				'pagination'   => ! empty( Plugin::settings()['native_pagination'] ),
 				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
 				'galleryEnabled' => $gallery_enabled,
+				'initialAttachmentId' => $initial_attachment_id,
+				'initialAction' => $initial_action,
 				'openGalleryGenerator' => $gallery_enabled && isset( $_GET['mbe_gallery_generator'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['mbe_gallery_generator'] ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This only opens a non-mutating interface panel.
 				'canManage'    => $taxonomy && current_user_can( $taxonomy->cap->manage_terms ),
 				'deletionSync' => ! empty( Plugin::settings()['sync_deletions'] ) && 'native' !== Plugin::settings()['provider'],
@@ -211,6 +223,14 @@ final class Native_Media_Library {
 					'error'                => __( 'Something went wrong. Please try again.', 'media-bridge-for-etch' ),
 					'loading'              => __( 'Loading media…', 'media-bridge-for-etch' ),
 					'loadingMore'          => __( 'Loading more media…', 'media-bridge-for-etch' ),
+					/* translators: %d is the number of matching media items. */
+					'resultCount'          => __( '%d media item found.', 'media-bridge-for-etch' ),
+					/* translators: %d is the number of matching media items. */
+					'resultsCount'         => __( '%d media items found.', 'media-bridge-for-etch' ),
+					/* translators: 1: number of matching media items, 2: search text. */
+					'searchResult'         => __( '%1$d media item found for “%2$s”.', 'media-bridge-for-etch' ),
+					/* translators: 1: number of matching media items, 2: search text. */
+					'searchResults'        => __( '%1$d media items found for “%2$s”.', 'media-bridge-for-etch' ),
 					'checkingUsage'        => __( 'Checking usage…', 'media-bridge-for-etch' ),
 					'used'                 => __( 'Used', 'media-bridge-for-etch' ),
 					'notUsed'              => __( 'Not found in published content', 'media-bridge-for-etch' ),
@@ -388,8 +408,9 @@ final class Native_Media_Library {
 									<button type="button" class="button button-link-delete" id="uplink-mbe-bulk-delete"><?php esc_html_e( 'Delete permanently', 'media-bridge-for-etch' ); ?></button>
 							</div>
 						</section>
+						<p id="uplink-mbe-search-status" class="screen-reader-text" role="status" aria-live="polite" aria-atomic="true"></p>
 						<div class="uplink-mbe-media-scroll">
-							<div id="uplink-mbe-media-grid" class="uplink-mbe-media-grid" aria-live="polite"></div>
+							<div id="uplink-mbe-media-grid" class="uplink-mbe-media-grid" aria-busy="false"></div>
 							<div id="uplink-mbe-media-pagination" class="uplink-mbe-pagination"></div>
 						</div>
 					</main>
@@ -706,6 +727,10 @@ final class Native_Media_Library {
 			);
 		}
 
+		if ( '' !== $search ) {
+			// WordPress keeps filename searching opt-in for attachment queries and consumes this filter on the next query.
+			add_filter( 'wp_allow_query_attachment_by_filename', '__return_true' );
+		}
 		$query = new WP_Query( $args );
 		$media = array();
 		foreach ( $query->posts as $attachment ) {
@@ -1084,6 +1109,21 @@ final class Native_Media_Library {
 		}
 
 		wp_send_json_success( array( 'updated' => count( $media_ids ) ) );
+	}
+
+	/**
+	 * Return one attachment for a direct library link without applying library filters.
+	 */
+	public function ajax_get_attachment(): void {
+		$this->verify_request( false, false );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The nonce check is centralized in verify_request().
+		$attachment_id = absint( $_POST['attachment_id'] ?? 0 );
+		if ( ! $attachment_id || 'attachment' !== get_post_type( $attachment_id ) || ! current_user_can( 'edit_post', $attachment_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to edit this attachment, or it no longer exists.', 'media-bridge-for-etch' ) ), 403 );
+		}
+
+		wp_send_json_success( $this->attachment_data( $attachment_id ) );
 	}
 
 	/**
@@ -1791,7 +1831,7 @@ final class Native_Media_Library {
 			);
 		}
 		return sprintf(
-			'.uplink-mbe-native-wrap{--mbe-accent:%1$s;--mbe-accent-icon:%2$s;--mbe-accent-soft:color-mix(in srgb,var(--mbe-accent) 18%%,var(--mbe-surface))}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{--mbe-accent:%3$s;--mbe-accent-icon:%4$s;--mbe-surface-muted:%5$s;--mbe-surface:%6$s;background:%5$s}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{--mbe-accent:%3$s;--mbe-accent-icon:%4$s;--mbe-surface-muted:%5$s;--mbe-surface:%6$s;background:%5$s}}',
+			'.uplink-mbe-native-wrap{--mbe-accent:%1$s;--mbe-accent-icon:%2$s;--mbe-accent-soft:color-mix(in srgb,var(--mbe-accent) 18%%,var(--mbe-surface));--mbe-accent-hover:color-mix(in srgb,var(--mbe-accent) 88%%,var(--mbe-text))}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{--mbe-accent:%3$s;--mbe-accent-icon:%4$s;--mbe-surface-muted:%5$s;--mbe-surface:%6$s;background:%5$s}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{--mbe-accent:%3$s;--mbe-accent-icon:%4$s;--mbe-surface-muted:%5$s;--mbe-surface:%6$s;background:%5$s}}',
 			esc_attr( $settings['light_accent'] ),
 			esc_attr( $settings['light_accent_icon'] ),
 			esc_attr( $settings['dark_accent'] ),

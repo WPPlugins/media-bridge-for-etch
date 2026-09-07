@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.0.0
+Stable tag: 2.0.1
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -55,6 +55,14 @@ Add attachments to a collection:
 `$result = apply_filters( 'uplink_mbe_execute_media_command', null, array( 'operation' => 'add', 'attachment_ids' => array( 123, 124 ), 'collection_id' => 45 ) );`
 
 The `remove` operation uses the same IDs. The `clear` operation removes all Media Bridge collection assignments and does not need `collection_id`. Commands honor the current user's WordPress media permissions. A trusted non-interactive integration can opt in with `uplink_mbe_media_command_allowed`. Media Bridge fires `uplink_mbe_attachment_updated` after metadata edits and `uplink_mbe_media_collections_changed` after assignment changes.
+
+Open the native Media Bridge library from an integration with `uplink_mbe_get_library_url()`. Pass an attachment ID to open that attachment in the details inspector, or pass `upload` as the second argument to open the uploader:
+
+`$attachment_url = uplink_mbe_get_library_url( 123 );`
+
+`$upload_url = uplink_mbe_get_library_url( 0, 'upload' );`
+
+The `uplink_mbe_media_library_url` filter can change generated URLs. The browser dispatches `uplink-mbe:library-ready` on `document` after the library and any requested interface action have initialized. Navigation stays separate from the `uplink_mbe_execute_media_command` mutation filter.
 
 Etch Collections loads additional media automatically as you scroll. Administrators who prefer page controls can enable numbered pagination under Media > Media Bridge.
 
@@ -151,6 +159,10 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 
 == Upgrade Notice ==
 
+= 2.0.1 =
+
+Adds native library deep links for attachments and uploads, plus a readiness event for integrations. Clear All no longer resets search.
+
 = 2.0.0 =
 
 Adds the redesigned media workspace, full attachment editing, Media Health, Etch image EXIF data, and a command hook for Uplink Ops Center.
@@ -168,6 +180,18 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.0.1 =
+
+* Adds permission-checked attachment deep links with `uplink_mbe_attachment`.
+* Adds upload-flow deep links with `uplink_mbe_action=upload`.
+* Adds `uplink_mbe_get_library_url()` and the `uplink_mbe_media_library_url` filter for integrations.
+* Dispatches `uplink-mbe:library-ready` after the native library and requested interface action initialize.
+* Keeps search independent from the filter count and Clear All action.
+* Reloads the library when a browser-native search clear control empties the search field.
+* Includes attachment filenames in native library search results.
+* Improves search-clear visibility, joins the search field to its button, and applies configured icon contrast colors to accent-backed controls.
+* Adds debounced live search with busy-state semantics and polite result-count announcements for assistive technology.
 
 = 2.0.0 =
 

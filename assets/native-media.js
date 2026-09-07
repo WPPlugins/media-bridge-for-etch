@@ -30,6 +30,7 @@
 		toast: document.getElementById( 'uplink-mbe-native-toast' ),
 		searchForm: document.getElementById( 'uplink-mbe-media-search' ),
 		searchInput: document.getElementById( 'uplink-mbe-search-input' ),
+		searchStatus: document.getElementById( 'uplink-mbe-search-status' ),
 		typeFilter: document.getElementById( 'uplink-mbe-type-filter' ),
 		mimeFilter: document.getElementById( 'uplink-mbe-mime-filter' ),
 		uploaderFilter: document.getElementById( 'uplink-mbe-uploader-filter' ),
@@ -139,6 +140,8 @@
 	let collectionPointerDrag = null;
 	let suppressCollectionClick = false;
 	let collectionFocusRestoreId = 0;
+	let searchTimer = 0;
+	let searchComposing = false;
 
 	const state = {
 		filter: 'all',
@@ -315,11 +318,25 @@
 		};
 	}
 
-	async function loadState() {
+	function announceSearchResults() {
+		const total = Number( state.pagination.total ) || 0;
+		let message;
+		if ( state.search ) {
+			message = 1 === total ? config.strings.searchResult : config.strings.searchResults;
+			message = message.replace( '%1$d', String( total ) ).replace( '%2$s', state.search );
+		} else {
+			message = 1 === total ? config.strings.resultCount : config.strings.resultsCount;
+			message = message.replace( '%d', String( total ) );
+		}
+		elements.searchStatus.textContent = message;
+	}
+
+	async function loadState( options = {} ) {
 		if ( ! config.pagination ) {
 			state.page = 1;
 		}
 		const generation = ++loadGeneration;
+		elements.grid.setAttribute( 'aria-busy', 'true' );
 		elements.grid.replaceChildren( createElement( 'p', 'uplink-mbe-loading', config.strings.loading ) );
 		try {
 			const data = await request( 'uplink_mbe_native_state', libraryRequestData() );
@@ -330,12 +347,19 @@
 			state.selected.clear();
 			selectionAnchor = -1;
 			render();
+			if ( options.announceResults ) {
+				announceSearchResults();
+			}
 		} catch ( error ) {
 			if ( generation !== loadGeneration ) {
 				return;
 			}
 			elements.grid.replaceChildren( createElement( 'p', 'uplink-mbe-empty', error.message ) );
 			showNotice( error.message, 'error' );
+		} finally {
+			if ( generation === loadGeneration ) {
+				elements.grid.setAttribute( 'aria-busy', 'false' );
+			}
 		}
 	}
 
@@ -680,7 +704,6 @@
 			state.heightMin || state.heightMax,
 			state.fileSizeMin || state.fileSizeMax,
 			state.missingAlt,
-			state.search,
 		].filter( Boolean ).length;
 	}
 
@@ -1754,8 +1777,14 @@
 
 	function updateAttachmentNavigation() {
 		const index = currentAttachment ? state.media.findIndex( ( media ) => media.id === currentAttachment.id ) : -1;
+		if ( index < 0 ) {
+			elements.attachmentPosition.textContent = '';
+			elements.attachmentPrevious.disabled = true;
+			elements.attachmentNext.disabled = true;
+			return;
+		}
 		const pageSize = Number( config.pageSize ) || 40;
-		const absoluteIndex = index < 0 ? 0 : ( config.pagination ? ( ( state.pagination.page - 1 ) * pageSize ) + index : index );
+		const absoluteIndex = config.pagination ? ( ( state.pagination.page - 1 ) * pageSize ) + index : index;
 		const total = Number( state.pagination.total ) || state.media.length;
 		elements.attachmentPosition.textContent = total ? `${ absoluteIndex + 1 } of ${ total }` : '';
 		elements.attachmentPrevious.disabled = attachmentNavigationBusy || absoluteIndex <= 0;
@@ -1932,11 +1961,41 @@
 		}
 	}
 
+	function runSearch() {
+		window.clearTimeout( searchTimer );
+		const search = elements.searchInput.value.trim();
+		if ( search === state.search ) {
+			return;
+		}
+		state.search = search;
+		state.page = 1;
+		loadState( { announceResults: true } );
+	}
+
+	function scheduleSearch() {
+		window.clearTimeout( searchTimer );
+		searchTimer = window.setTimeout( runSearch, 350 );
+	}
+
 	elements.searchForm.addEventListener( 'submit', ( event ) => {
 		event.preventDefault();
-		state.search = elements.searchInput.value.trim();
-		state.page = 1;
-		loadState();
+		runSearch();
+	} );
+	elements.searchInput.addEventListener( 'input', () => {
+		if ( ! searchComposing ) {
+			scheduleSearch();
+		}
+	} );
+	elements.searchInput.addEventListener( 'compositionstart', () => {
+		searchComposing = true;
+		window.clearTimeout( searchTimer );
+	} );
+	elements.searchInput.addEventListener( 'compositionend', () => {
+		searchComposing = false;
+		scheduleSearch();
+	} );
+	elements.searchInput.addEventListener( 'search', () => {
+		runSearch();
 	} );
 	elements.typeFilter.addEventListener( 'change', () => {
 		state.type = elements.typeFilter.value;
@@ -1980,8 +2039,6 @@
 		state.fileSizeMin = '';
 		state.fileSizeMax = '';
 		state.missingAlt = false;
-		state.search = '';
-		elements.searchInput.value = '';
 		state.page = 1;
 		loadState();
 	} );
@@ -2148,26 +2205,32 @@
 		}
 	} );
 
-	if ( elements.upload && window.wp?.media ) {
-		elements.upload.addEventListener( 'click', () => {
-			const frame = window.wp.media( {
-				title: config.strings.upload,
-				button: { text: config.strings.finishUpload },
-				multiple: true,
-			} );
-			frame.on( 'open', () => {
-				window.setTimeout( () => frame.content.mode( 'upload' ), 0 );
-			} );
-			frame.on( 'select', async () => {
-				const ids = frame.state().get( 'selection' ).map( ( attachment ) => attachment.id );
-				if ( ids.length && 'collection' === state.filter && state.collection ) {
-					await assignMedia( ids, state.collection, 'add' );
-				} else {
-					await loadState();
-				}
-			} );
-			frame.open();
+	function openUploadFlow() {
+		if ( ! elements.upload || ! window.wp?.media ) {
+			return null;
+		}
+		const frame = window.wp.media( {
+			title: config.strings.upload,
+			button: { text: config.strings.finishUpload },
+			multiple: true,
 		} );
+		frame.on( 'open', () => {
+			window.setTimeout( () => frame.content.mode( 'upload' ), 0 );
+		} );
+		frame.on( 'select', async () => {
+			const ids = frame.state().get( 'selection' ).map( ( attachment ) => attachment.id );
+			if ( ids.length && 'collection' === state.filter && state.collection ) {
+				await assignMedia( ids, state.collection, 'add' );
+			} else {
+				await loadState();
+			}
+		} );
+		frame.open();
+		return frame;
+	}
+
+	if ( elements.upload && window.wp?.media ) {
+		elements.upload.addEventListener( 'click', openUploadFlow );
 	}
 
 	let savedGridSize = 240;
@@ -2195,5 +2258,27 @@
 		// Keep the default display fields when saved preferences are invalid.
 	}
 	applyGridSize( savedGridSize, false );
-	loadState();
+	async function initializeLibrary() {
+		await loadState();
+		if ( Number( config.initialAttachmentId ) ) {
+			try {
+				const attachment = await request( 'uplink_mbe_get_attachment', { attachment_id: Number( config.initialAttachmentId ) } );
+				openAttachmentModal( attachment, null );
+			} catch ( error ) {
+				showNotice( error.message, 'error' );
+			}
+		} else if ( 'upload' === config.initialAction ) {
+			openUploadFlow();
+		}
+
+		library.dataset.ready = 'true';
+		document.dispatchEvent( new CustomEvent( 'uplink-mbe:library-ready', {
+			detail: {
+				library,
+				attachmentId: Number( config.initialAttachmentId ) || 0,
+				action: config.initialAction || '',
+			},
+		} ) );
+	}
+	initializeLibrary();
 }() );
