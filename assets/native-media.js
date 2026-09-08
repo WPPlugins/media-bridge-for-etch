@@ -66,6 +66,19 @@
 		upload: document.getElementById( 'uplink-mbe-upload-media' ),
 		newCollection: document.getElementById( 'uplink-mbe-new-collection' ),
 		manageCollections: document.getElementById( 'uplink-mbe-manage-collections' ),
+		appearanceToggle: document.getElementById( 'uplink-mbe-appearance-toggle' ),
+		appearancePanel: document.getElementById( 'uplink-mbe-appearance-panel' ),
+		appearanceForm: document.getElementById( 'uplink-mbe-appearance-form' ),
+		appearanceSelect: document.getElementById( 'uplink-mbe-appearance' ),
+		paletteTabs: Array.from( document.querySelectorAll( '[data-palette-tab]' ) ),
+		palettePanels: Array.from( document.querySelectorAll( '[data-palette-panel]' ) ),
+		colorInputs: Array.from( document.querySelectorAll( '[data-palette-color]' ) ),
+		resetPalette: document.getElementById( 'uplink-mbe-reset-palette' ),
+		exportAppearance: document.getElementById( 'uplink-mbe-export-appearance' ),
+		importAppearance: document.getElementById( 'uplink-mbe-import-appearance' ),
+		importAppearanceFile: document.getElementById( 'uplink-mbe-import-appearance-file' ),
+		appearanceSpinner: document.getElementById( 'uplink-mbe-appearance-spinner' ),
+		appearanceStatus: document.getElementById( 'uplink-mbe-appearance-status' ),
 		createGallery: document.getElementById( 'uplink-mbe-create-gallery' ),
 		galleryModal: document.getElementById( 'uplink-mbe-gallery-generator-modal' ),
 		galleryCollection: document.getElementById( 'uplink-mbe-gallery-collection' ),
@@ -142,6 +155,10 @@
 	let collectionFocusRestoreId = 0;
 	let searchTimer = 0;
 	let searchComposing = false;
+	let savedAppearance = config.appearance || 'auto';
+	let savedPalette = JSON.parse( JSON.stringify( config.palette || {} ) );
+	let activePaletteMode = 'light';
+	const colorSchemeQuery = window.matchMedia?.( '(prefers-color-scheme: dark)' );
 
 	const state = {
 		filter: 'all',
@@ -193,6 +210,252 @@
 			element.textContent = text;
 		}
 		return element;
+	}
+
+	const paletteVariableNames = {
+		background: 'background',
+		surface: 'surface',
+		surface_muted: 'surface-muted',
+		text: 'text',
+		muted: 'muted',
+		border: 'border',
+		soft_border: 'soft-border',
+		control: 'control',
+		control_border: 'control-border',
+		preview: 'preview',
+		badge: 'badge',
+		accent: 'accent',
+		accent_icon: 'accent-icon',
+		notification: 'notification',
+		notification_text: 'notification-text',
+		accent_soft: 'accent-soft',
+		accent_hover: 'accent-hover',
+		alt: 'alt',
+		alt_text: 'alt-text',
+		guide: 'guide',
+		guide_border: 'guide-border',
+		guide_text: 'guide-text',
+		drop_bg: 'drop-bg',
+		drop_border: 'drop-border',
+		drop_text: 'drop-text',
+		danger: 'danger',
+		danger_solid: 'danger-solid',
+		danger_icon: 'danger-icon',
+		scrollbar_track: 'scrollbar-track',
+		scrollbar_thumb: 'scrollbar-thumb',
+		scrollbar_hover: 'scrollbar-hover',
+	};
+
+	function paletteFromInputs( mode ) {
+		const palette = {};
+		elements.colorInputs.forEach( ( input ) => {
+			if ( input.dataset.paletteMode === mode ) {
+				palette[ input.dataset.paletteColor ] = input.value;
+			}
+		} );
+		return palette;
+	}
+
+	function setPaletteInputs( palette ) {
+		elements.colorInputs.forEach( ( input ) => {
+			const value = palette?.[ input.dataset.paletteMode ]?.[ input.dataset.paletteColor ];
+			if ( value ) {
+				input.value = value;
+				const output = input.parentElement?.querySelector( 'output' );
+				if ( output ) {
+					output.value = value.toUpperCase();
+					output.textContent = value.toUpperCase();
+				}
+			}
+		} );
+	}
+
+	function applyPalette( palette ) {
+		Object.entries( palette || {} ).forEach( ( [ name, value ] ) => {
+			if ( paletteVariableNames[ name ] ) {
+				elements.wrap.style.setProperty( `--mbe-${ paletteVariableNames[ name ] }`, value );
+			}
+		} );
+	}
+
+	function currentAppearanceExport() {
+		return {
+			schema: 'uplink-media-bridge/appearance',
+			version: 1,
+			exportedAt: new Date().toISOString(),
+			appearance: elements.appearanceSelect.value,
+			palette: {
+				light: paletteFromInputs( 'light' ),
+				dark: paletteFromInputs( 'dark' ),
+			},
+		};
+	}
+
+	function exportAppearance() {
+		const blob = new Blob( [ `${ JSON.stringify( currentAppearanceExport(), null, 2 ) }\n` ], { type: 'application/json' } );
+		const url = URL.createObjectURL( blob );
+		const link = document.createElement( 'a' );
+		link.href = url;
+		link.download = `uplink-media-bridge-appearance-${ new Date().toISOString().slice( 0, 10 ) }.json`;
+		elements.appearancePanel.append( link );
+		link.click();
+		link.remove();
+		URL.revokeObjectURL( url );
+		elements.appearanceStatus.textContent = config.strings.appearanceExported;
+		showToast( config.strings.appearanceExported );
+	}
+
+	function parseAppearanceImport( source ) {
+		let data;
+		try {
+			data = JSON.parse( source );
+		} catch {
+			throw new Error( config.strings.appearanceImportError );
+		}
+		if ( 'uplink-media-bridge/appearance' !== data?.schema || 1 !== data?.version || ! [ 'auto', 'light', 'dark' ].includes( data?.appearance ) ) {
+			throw new Error( config.strings.appearanceImportError );
+		}
+
+		const expectedColors = Object.keys( config.paletteDefaults?.light || {} );
+		const palette = { light: {}, dark: {} };
+		[ 'light', 'dark' ].forEach( ( mode ) => {
+			if ( ! data.palette?.[ mode ] || 'object' !== typeof data.palette[ mode ] ) {
+				throw new Error( config.strings.appearanceImportError );
+			}
+			expectedColors.forEach( ( name ) => {
+				const value = data.palette[ mode ][ name ];
+				if ( 'string' !== typeof value || ! /^#[0-9a-f]{6}$/i.test( value ) ) {
+					throw new Error( config.strings.appearanceImportError );
+				}
+				palette[ mode ][ name ] = value.toLowerCase();
+			} );
+		} );
+
+		return { appearance: data.appearance, palette };
+	}
+
+	async function importAppearance( file ) {
+		try {
+			if ( ! file || file.size > 131072 ) {
+				throw new Error( config.strings.appearanceImportError );
+			}
+			const imported = parseAppearanceImport( await file.text() );
+			elements.appearanceSelect.value = imported.appearance;
+			setPaletteInputs( imported.palette );
+			setPaletteMode( resolvedAppearanceMode( imported.appearance ) );
+			elements.appearanceStatus.textContent = config.strings.appearanceImported;
+			showToast( config.strings.appearanceImported );
+		} catch {
+			const message = config.strings.appearanceImportError;
+			elements.appearanceStatus.textContent = message;
+			showToast( message );
+		} finally {
+			elements.importAppearanceFile.value = '';
+			elements.importAppearance.focus();
+		}
+	}
+
+	function resolvedAppearanceMode( appearance = savedAppearance ) {
+		if ( 'auto' === appearance ) {
+			return colorSchemeQuery?.matches ? 'dark' : 'light';
+		}
+		return 'dark' === appearance ? 'dark' : 'light';
+	}
+
+	function applySavedAppearance() {
+		elements.wrap.classList.remove( 'uplink-mbe-theme-auto', 'uplink-mbe-theme-light', 'uplink-mbe-theme-dark' );
+		elements.wrap.classList.add( `uplink-mbe-theme-${ savedAppearance }` );
+		applyPalette( savedPalette[ resolvedAppearanceMode() ] );
+	}
+
+	function setPaletteMode( mode, moveFocus = false ) {
+		activePaletteMode = 'dark' === mode ? 'dark' : 'light';
+		elements.paletteTabs.forEach( ( tab ) => {
+			const selected = tab.dataset.paletteTab === activePaletteMode;
+			tab.setAttribute( 'aria-selected', selected ? 'true' : 'false' );
+			tab.tabIndex = selected ? 0 : -1;
+			if ( selected && moveFocus ) {
+				tab.focus();
+			}
+		} );
+		elements.palettePanels.forEach( ( panel ) => {
+			panel.hidden = panel.dataset.palettePanel !== activePaletteMode;
+		} );
+		elements.wrap.classList.remove( 'uplink-mbe-theme-auto', 'uplink-mbe-theme-light', 'uplink-mbe-theme-dark' );
+		elements.wrap.classList.add( `uplink-mbe-theme-${ activePaletteMode }` );
+		applyPalette( paletteFromInputs( activePaletteMode ) );
+	}
+
+	function closeAppearancePanel( restore = true ) {
+		if ( ! elements.appearancePanel || elements.appearancePanel.hidden ) {
+			return;
+		}
+		setPaletteInputs( savedPalette );
+		elements.appearanceSelect.value = savedAppearance;
+		elements.appearancePanel.hidden = true;
+		elements.appearanceToggle.setAttribute( 'aria-expanded', 'false' );
+		applySavedAppearance();
+		if ( restore ) {
+			elements.appearanceToggle.focus();
+		}
+	}
+
+	function openAppearancePanel() {
+		if ( ! elements.appearancePanel ) {
+			return;
+		}
+		setPaletteInputs( savedPalette );
+		elements.appearanceSelect.value = savedAppearance;
+		elements.appearancePanel.hidden = false;
+		elements.appearanceToggle.setAttribute( 'aria-expanded', 'true' );
+		setPaletteMode( resolvedAppearanceMode() );
+		window.setTimeout( () => elements.appearanceSelect.focus(), 0 );
+	}
+
+	async function saveAppearance( event ) {
+		event.preventDefault();
+		const submitted = { appearance: elements.appearanceSelect.value };
+		elements.colorInputs.forEach( ( input ) => {
+			submitted[ `${ input.dataset.paletteMode }_${ input.dataset.paletteColor }` ] = input.value;
+		} );
+		elements.appearanceSpinner.classList.add( 'is-active' );
+		try {
+			const result = await request( 'uplink_mbe_save_appearance', { settings: JSON.stringify( submitted ) } );
+			savedAppearance = result.appearance;
+			savedPalette = result.palette;
+			config.appearance = savedAppearance;
+			config.palette = savedPalette;
+			setPaletteInputs( savedPalette );
+			elements.appearanceStatus.textContent = result.adjusted ? config.strings.appearanceAdjusted : config.strings.appearanceSaved;
+			elements.appearancePanel.hidden = true;
+			elements.appearanceToggle.setAttribute( 'aria-expanded', 'false' );
+			applySavedAppearance();
+			showToast( result.adjusted ? config.strings.appearanceAdjusted : config.strings.appearanceSaved );
+			elements.appearanceToggle.focus();
+		} catch ( error ) {
+			showNotice( error.message, 'error' );
+		} finally {
+			elements.appearanceSpinner.classList.remove( 'is-active' );
+		}
+	}
+
+	function createFilePlaceholder( media ) {
+		const group = ( media.mime || '' ).split( '/' )[ 0 ];
+		const subtype = ( media.mime || '' ).split( '/' )[ 1 ] || '';
+		const extension = ( media.filename || '' ).split( '.' ).pop() || media.fileType || subtype || 'file';
+		const placeholder = createElement( 'span', `uplink-mbe-file-placeholder is-${ group || 'file' }` );
+		const svg = document.createElementNS( 'http://www.w3.org/2000/svg', 'svg' );
+		svg.setAttribute( 'viewBox', '0 0 64 64' );
+		svg.setAttribute( 'aria-hidden', 'true' );
+		const artwork = {
+			video: '<rect x="9" y="14" width="35" height="36" rx="4"/><path d="m44 27 11-7v24l-11-7z"/><path d="m25 24 12 8-12 8z"/>',
+			audio: '<path d="M24 45V17l27-5v28"/><circle cx="17" cy="46" r="7"/><circle cx="44" cy="41" r="7"/><path d="M24 24l27-5"/>',
+			application: '<path d="M17 7h20l12 12v38H17z"/><path d="M37 7v12h12M24 31h18M24 39h18M24 47h12"/>',
+			text: '<path d="M17 7h20l12 12v38H17z"/><path d="M37 7v12h12M24 29h18M24 37h18M24 45h14"/>',
+		};
+		svg.innerHTML = artwork[ group ] || artwork.application;
+		placeholder.append( svg, createElement( 'strong', '', extension ) );
+		return placeholder;
 	}
 
 	function applyGridSize( value, remember = true ) {
@@ -1222,14 +1485,18 @@
 			const preview = createElement( 'button', 'uplink-mbe-media-preview' );
 			preview.type = 'button';
 			preview.draggable = true;
-			preview.classList.toggle( 'is-image', media.isImage );
+			preview.classList.toggle( 'is-image', Boolean( media.isImage || media.hasPreview ) );
 			preview.setAttribute( 'aria-label', `${ config.strings.attachmentDetails }: ${ media.title }` );
-			const image = document.createElement( 'img' );
-			image.src = media.thumbnail;
-			image.alt = media.alt || '';
-			image.draggable = false;
-			image.loading = 'lazy';
-			preview.append( image );
+			if ( media.isImage || media.hasPreview ) {
+				const image = document.createElement( 'img' );
+				image.src = media.thumbnail;
+				image.alt = media.alt || '';
+				image.draggable = false;
+				image.loading = 'lazy';
+				preview.append( image );
+			} else {
+				preview.append( createFilePlaceholder( media ) );
+			}
 			preview.addEventListener( 'click', ( event ) => activateMedia( event, media, mediaIndex, preview ) );
 			card.append( preview );
 
@@ -1664,10 +1931,14 @@
 		const generation = ++usageGeneration;
 		clearAttachmentNotice();
 		elements.attachmentPreview.replaceChildren();
-		const image = document.createElement( 'img' );
-		image.src = media.isImage ? ( media.url || media.thumbnail ) : media.thumbnail;
-		image.alt = media.alt || '';
-		elements.attachmentPreview.append( image );
+		if ( media.isImage || media.hasPreview ) {
+			const image = document.createElement( 'img' );
+			image.src = media.isImage ? ( media.url || media.thumbnail ) : media.thumbnail;
+			image.alt = media.alt || '';
+			elements.attachmentPreview.append( image );
+		} else {
+			elements.attachmentPreview.append( createFilePlaceholder( media ) );
+		}
 		elements.attachmentTitle.textContent = media.title;
 		elements.attachmentTitleInput.value = media.title || '';
 		elements.attachmentPath.textContent = media.filePath || media.filename;
@@ -2114,6 +2385,58 @@
 	if ( elements.manageCollections ) {
 		elements.manageCollections.addEventListener( 'click', openCollectionManager );
 	}
+	if ( elements.appearanceToggle ) {
+		elements.appearanceToggle.addEventListener( 'click', () => {
+			if ( elements.appearancePanel.hidden ) {
+				openAppearancePanel();
+			} else {
+				closeAppearancePanel();
+			}
+		} );
+		elements.appearancePanel.querySelectorAll( '[data-appearance-close]' ).forEach( ( button ) => {
+			button.addEventListener( 'click', () => closeAppearancePanel() );
+		} );
+		elements.paletteTabs.forEach( ( tab ) => {
+			tab.addEventListener( 'click', () => setPaletteMode( tab.dataset.paletteTab ) );
+			tab.addEventListener( 'keydown', ( event ) => {
+				if ( ! [ 'ArrowLeft', 'ArrowRight', 'Home', 'End' ].includes( event.key ) ) {
+					return;
+				}
+				event.preventDefault();
+				setPaletteMode( 'ArrowLeft' === event.key || 'Home' === event.key ? 'light' : 'dark', true );
+			} );
+		} );
+		elements.colorInputs.forEach( ( input ) => {
+			input.addEventListener( 'input', () => {
+				const output = input.parentElement?.querySelector( 'output' );
+				if ( output ) {
+					output.value = input.value.toUpperCase();
+					output.textContent = input.value.toUpperCase();
+				}
+				if ( input.dataset.paletteMode === activePaletteMode ) {
+					elements.wrap.style.setProperty( `--mbe-${ paletteVariableNames[ input.dataset.paletteColor ] }`, input.value );
+				}
+			} );
+		} );
+		elements.resetPalette.addEventListener( 'click', () => {
+			const palette = config.paletteDefaults?.[ activePaletteMode ] || {};
+			elements.colorInputs.forEach( ( input ) => {
+				if ( input.dataset.paletteMode === activePaletteMode && palette[ input.dataset.paletteColor ] ) {
+					input.value = palette[ input.dataset.paletteColor ];
+					const output = input.parentElement?.querySelector( 'output' );
+					if ( output ) {
+						output.value = input.value.toUpperCase();
+						output.textContent = input.value.toUpperCase();
+					}
+				}
+			} );
+			applyPalette( paletteFromInputs( activePaletteMode ) );
+		} );
+		elements.exportAppearance.addEventListener( 'click', exportAppearance );
+		elements.importAppearance.addEventListener( 'click', () => elements.importAppearanceFile.click() );
+		elements.importAppearanceFile.addEventListener( 'change', () => importAppearance( elements.importAppearanceFile.files?.[ 0 ] ) );
+		elements.appearanceForm.addEventListener( 'submit', saveAppearance );
+	}
 	if ( elements.createGallery ) {
 		elements.createGallery.addEventListener( 'click', () => openGalleryGenerator( elements.createGallery ) );
 	}
@@ -2153,6 +2476,9 @@
 			setDrawerOpen( false );
 			setDisplayOptionsOpen( false );
 		}
+		if ( elements.appearancePanel && ! elements.appearancePanel.hidden && ! event.target.closest( '#uplink-mbe-appearance-panel' ) && ! event.target.closest( '#uplink-mbe-appearance-toggle' ) ) {
+			closeAppearancePanel( false );
+		}
 	} );
 	elements.attachmentCopy.addEventListener( 'click', copyAttachmentPath );
 	elements.attachmentDelete.addEventListener( 'click', () => currentAttachment && deleteMedia( [ currentAttachment.id ], true ) );
@@ -2175,6 +2501,10 @@
 	elements.childDeleteModal?.querySelectorAll( '[data-child-delete-action]' ).forEach( ( button ) => button.addEventListener( 'click', () => closeChildDeleteModal( button.dataset.childDeleteAction ) ) );
 	elements.galleryModal?.querySelectorAll( '[data-gallery-generator-close]' ).forEach( ( button ) => button.addEventListener( 'click', closeGalleryGenerator ) );
 	document.addEventListener( 'keydown', ( event ) => {
+		if ( 'Escape' === event.key && elements.appearancePanel && ! elements.appearancePanel.hidden ) {
+			closeAppearancePanel();
+			return;
+		}
 		if ( 'Escape' === event.key && ( ! elements.drawerPanel.hidden || ! elements.displayOptions.hidden ) ) {
 			setDrawerOpen( false );
 			setDisplayOptionsOpen( false );
@@ -2258,6 +2588,12 @@
 		// Keep the default display fields when saved preferences are invalid.
 	}
 	applyGridSize( savedGridSize, false );
+	applySavedAppearance();
+	colorSchemeQuery?.addEventListener?.( 'change', () => {
+		if ( 'auto' === savedAppearance && ( ! elements.appearancePanel || elements.appearancePanel.hidden ) ) {
+			applySavedAppearance();
+		}
+	} );
 	async function initializeLibrary() {
 		await loadState();
 		if ( Number( config.initialAttachmentId ) ) {

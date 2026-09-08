@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.0.3
+Stable tag: 2.0.4
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -146,15 +146,19 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 1. The native Etch Collections media workspace with collection filtering, adjustable thumbnail sizing, bulk selection tools, and dark appearance.
 2. The full-screen attachment editor with previous and next navigation, a large preview, metadata editing, EXIF, file data, and collection membership.
 3. The Etch Collections tab inside the WordPress media selector with its attachment inspector.
-4. The Media Bridge settings with organization mode, accessible appearance colors, custom manager label, pagination, default Media screen, and current plugin status.
+4. The Media Bridge settings with organization mode, custom manager label, pagination, default Media screen, and current plugin status.
 5. Manage multiple collections at once with comma-delimited creation and taxonomy-only deletion.
 6. Browse media in a compact list view with media type, file-extension, and upload-date filters.
-7. Customize accessible light- and dark-mode interface colors with live contrast validation.
+7. Customize the manager and media selector palettes with live light- and dark-mode previews and WCAG contrast protection.
 8. Choose a parent or child collection directly in the Collection Gallery block.
 9. Build and preview a collection-powered gallery with the visual shortcode generator.
 10. Use the Gallery & shortcode documentation tab for block guidance, shortcode attributes, and lightbox options.
 
 == Upgrade Notice ==
+
+= 2.0.4 =
+
+Moves the complete interface palette into the media manager with live previews, portable appearance files, and compact previews for non-image files.
 
 = 2.0.3 =
 
@@ -185,6 +189,15 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.0.4 =
+
+* Moves appearance controls beside Manage Collections in the native manager.
+* Adds live light- and dark-palette previews with WCAG 2.2 AA foreground validation.
+* Exposes the complete semantic color palette used by the manager and media selector.
+* Preserves the selected notification text color and adjusts its background only when needed for WCAG 2.2 AA contrast.
+* Adds versioned JSON export and preview-before-save import for appearance settings.
+* Replaces oversized generic MIME icons with compact video, audio, document, and file placeholders when no poster image is available.
 
 = 2.0.3 =
 

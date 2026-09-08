@@ -46,10 +46,6 @@ final class Admin {
 		if ( ! in_array( $mode, array( 'latest', 'etch', 'external' ), true ) ) {
 			$mode = 'latest';
 		}
-		$appearance = sanitize_key( $input['appearance'] ?? 'auto' );
-		if ( ! in_array( $appearance, array( 'auto', 'light', 'dark' ), true ) ) {
-			$appearance = 'auto';
-		}
 		$parent_count_display = sanitize_key( $input['parent_count_display'] ?? 'direct' );
 		if ( ! in_array( $parent_count_display, array( 'direct', 'cumulative', 'direct_total' ), true ) ) {
 			$parent_count_display = 'direct';
@@ -58,27 +54,14 @@ final class Admin {
 		if ( '' === trim( $manager_label ) ) {
 			$manager_label = 'Etch Collections';
 		}
-		$defaults        = Plugin::defaults();
-		$dark_background = $this->accessible_color( $input['dark_background'] ?? '', '#f0f0f1', $defaults['dark_background'] );
-		$dark_surface    = $this->accessible_color( $input['dark_surface'] ?? '', '#f0f0f1', $defaults['dark_surface'] );
-		$light_accent    = $this->accessible_color( $input['light_accent'] ?? '', '#ffffff', $defaults['light_accent'] );
-		$dark_accent     = $this->accessible_color( $input['dark_accent'] ?? '', $dark_surface, $defaults['dark_accent'] );
-		$light_accent_icon = $this->accessible_color( $input['light_accent_icon'] ?? '', $light_accent, $defaults['light_accent_icon'], 3.0 );
-		$dark_accent_icon  = $this->accessible_color( $input['dark_accent_icon'] ?? '', $dark_accent, $defaults['dark_accent_icon'], 3.0 );
-		return array(
+		$appearance_settings = Plugin::sanitize_appearance( $input, Plugin::settings() );
+		return array_merge( array(
 			'enabled'          => empty( $input['enabled'] ) ? 0 : 1,
 			'provider'         => $provider,
 			'conflict_mode'    => $mode,
 			'sync_deletions'   => empty( $input['sync_deletions'] ) ? 0 : 1,
 			'native_pagination' => empty( $input['native_pagination'] ) ? 0 : 1,
 			'parent_count_display' => $parent_count_display,
-			'appearance'       => $appearance,
-			'light_accent'     => $light_accent,
-			'light_accent_icon' => $light_accent_icon,
-			'dark_accent'      => $dark_accent,
-			'dark_accent_icon' => $dark_accent_icon,
-			'dark_background'  => $dark_background,
-			'dark_surface'     => $dark_surface,
 			'manager_label'    => $manager_label,
 			'default_media_screen' => empty( $input['default_media_screen'] ) ? 0 : 1,
 			'collection_gallery' => empty( $input['collection_gallery'] ) ? 0 : 1,
@@ -87,7 +70,7 @@ final class Admin {
 			'delete_data_on_deactivation' => empty( $input['delete_data_on_deactivation'] ) ? 0 : 1,
 			'delete_data_on_uninstall' => empty( $input['delete_data_on_uninstall'] ) ? 0 : 1,
 			'deep_folder_mode' => 'nearest_parent',
-		);
+		), $appearance_settings );
 	}
 
 	public function assets( string $hook ): void {
@@ -95,15 +78,6 @@ final class Admin {
 			return;
 		}
 		wp_enqueue_style( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.css', array(), UPLINK_MBE_ASSET_VERSION );
-		wp_enqueue_script( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.js', array(), UPLINK_MBE_ASSET_VERSION, true );
-		wp_localize_script(
-			'uplink-mbe-admin',
-			'uplinkMbeAdmin',
-			array(
-				'passesContrast' => __( 'Passes contrast', 'media-bridge-for-etch' ),
-				'failsContrast'  => __( 'Needs more contrast', 'media-bridge-for-etch' ),
-			)
-		);
 	}
 
 	public function reconcile(): void {
@@ -203,40 +177,7 @@ final class Admin {
 							<option value="direct_total" <?php selected( $settings['parent_count_display'], 'direct_total' ); ?>><?php esc_html_e( 'Direct / including sub-collections', 'media-bridge-for-etch' ); ?></option>
 						</select>
 						<p class="description"><?php esc_html_e( 'Controls the number shown beside parent collections. For example, 17/23 means 17 items are assigned directly and 23 appear when the parent and its sub-collections are viewed together.', 'media-bridge-for-etch' ); ?></p>
-						<label for="uplink-mbe-appearance"><?php esc_html_e( 'Appearance', 'media-bridge-for-etch' ); ?></label>
-						<select id="uplink-mbe-appearance" name="uplink_mbe_settings[appearance]">
-							<option value="auto" <?php selected( $settings['appearance'], 'auto' ); ?>><?php esc_html_e( 'Auto — match device', 'media-bridge-for-etch' ); ?></option>
-							<option value="light" <?php selected( $settings['appearance'], 'light' ); ?>><?php esc_html_e( 'Light', 'media-bridge-for-etch' ); ?></option>
-							<option value="dark" <?php selected( $settings['appearance'], 'dark' ); ?>><?php esc_html_e( 'Dark', 'media-bridge-for-etch' ); ?></option>
-						</select>
-						<p class="description"><?php
-							/* translators: %s is the administrator-defined media manager label. */
-							printf( esc_html__( 'Controls the %s library and its WordPress media-selection tab.', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
-						?></p>
-						<section class="uplink-mbe-color-settings" aria-labelledby="uplink-mbe-color-settings-title">
-							<h3 id="uplink-mbe-color-settings-title"><?php esc_html_e( 'Customize interface colors', 'media-bridge-for-etch' ); ?></h3>
-							<div class="uplink-mbe-color-grid">
-								<label for="uplink-mbe-light-accent"><?php esc_html_e( 'Light-mode accent', 'media-bridge-for-etch' ); ?></label>
-								<input type="color" id="uplink-mbe-light-accent" name="uplink_mbe_settings[light_accent]" value="<?php echo esc_attr( $settings['light_accent'] ); ?>">
-								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-light-accent"></output>
-								<label for="uplink-mbe-light-accent-icon"><?php esc_html_e( 'Light-mode icon on accent', 'media-bridge-for-etch' ); ?></label>
-								<input type="color" id="uplink-mbe-light-accent-icon" name="uplink_mbe_settings[light_accent_icon]" value="<?php echo esc_attr( $settings['light_accent_icon'] ); ?>">
-								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-light-accent-icon"></output>
-								<label for="uplink-mbe-dark-accent"><?php esc_html_e( 'Dark-mode accent', 'media-bridge-for-etch' ); ?></label>
-								<input type="color" id="uplink-mbe-dark-accent" name="uplink_mbe_settings[dark_accent]" value="<?php echo esc_attr( $settings['dark_accent'] ); ?>">
-								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-accent"></output>
-								<label for="uplink-mbe-dark-accent-icon"><?php esc_html_e( 'Dark-mode icon on accent', 'media-bridge-for-etch' ); ?></label>
-								<input type="color" id="uplink-mbe-dark-accent-icon" name="uplink_mbe_settings[dark_accent_icon]" value="<?php echo esc_attr( $settings['dark_accent_icon'] ); ?>">
-								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-accent-icon"></output>
-								<label for="uplink-mbe-dark-background"><?php esc_html_e( 'Dark-mode background', 'media-bridge-for-etch' ); ?></label>
-								<input type="color" id="uplink-mbe-dark-background" name="uplink_mbe_settings[dark_background]" value="<?php echo esc_attr( $settings['dark_background'] ); ?>">
-								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-background"></output>
-								<label for="uplink-mbe-dark-surface"><?php esc_html_e( 'Dark-mode cards and panels', 'media-bridge-for-etch' ); ?></label>
-								<input type="color" id="uplink-mbe-dark-surface" name="uplink_mbe_settings[dark_surface]" value="<?php echo esc_attr( $settings['dark_surface'] ); ?>">
-								<output class="uplink-mbe-contrast-result" data-contrast-for="uplink-mbe-dark-surface"></output>
-							</div>
-							<p class="description"><?php esc_html_e( 'Colors that do not meet the interface contrast requirement are restored to the accessible default when saved. Icon colors are checked against their matching accent.', 'media-bridge-for-etch' ); ?></p>
-						</section>
+						<p class="description"><?php esc_html_e( 'Interface appearance and colors are customized from the palette button in the Media manager, where changes can be previewed before saving.', 'media-bridge-for-etch' ); ?></p>
 						<label for="uplink-mbe-manager-label"><?php esc_html_e( 'Media manager label', 'media-bridge-for-etch' ); ?></label>
 						<input type="text" class="regular-text" id="uplink-mbe-manager-label" name="uplink_mbe_settings[manager_label]" value="<?php echo esc_attr( $settings['manager_label'] ); ?>" maxlength="80">
 						<p class="description"><?php esc_html_e( 'Changes the client-facing Media menu, page title, information popup, and media-selection tab. The default is Etch Collections.', 'media-bridge-for-etch' ); ?></p>

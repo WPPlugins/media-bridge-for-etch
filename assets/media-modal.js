@@ -24,6 +24,21 @@
 		return payload.data || {};
 	}
 
+	function filePlaceholder( media ) {
+		const group = ( media.mime || '' ).split( '/' )[ 0 ];
+		const extension = ( media.filename || '' ).split( '.' ).pop() || media.fileType || 'file';
+		const artwork = {
+			video: '<rect x="9" y="14" width="35" height="36" rx="4"/><path d="m44 27 11-7v24l-11-7z"/><path d="m25 24 12 8-12 8z"/>',
+			audio: '<path d="M24 45V17l27-5v28"/><circle cx="17" cy="46" r="7"/><circle cx="44" cy="41" r="7"/><path d="M24 24l27-5"/>',
+			application: '<path d="M17 7h20l12 12v38H17z"/><path d="M37 7v12h12M24 31h18M24 39h18M24 47h12"/>',
+			text: '<path d="M17 7h20l12 12v38H17z"/><path d="M37 7v12h12M24 29h18M24 37h18M24 45h14"/>',
+		};
+		return $( '<span class="uplink-mbe-modal-file-placeholder" />' ).append(
+			$( '<svg viewBox="0 0 64 64" aria-hidden="true" />' ).html( artwork[ group ] || artwork.application ),
+			$( '<strong />' ).text( extension )
+		);
+	}
+
 	function applyFrameTheme( frame ) {
 		window.requestAnimationFrame( () => {
 			const appearance = [ 'light', 'dark', 'auto' ].includes( config.appearance ) ? config.appearance : 'auto';
@@ -459,11 +474,9 @@
 					.attr( {
 						'data-id': media.id,
 					} );
-				const thumbnail = $( '<img />' )
-					.attr( { src: media.thumbnail, alt: media.alt || '' } )
-					.css( {
-						'object-fit': media.isImage ? 'cover' : 'contain',
-					} );
+				const thumbnail = media.isImage || media.hasPreview
+					? $( '<img />' ).attr( { src: media.thumbnail, alt: media.alt || '' } ).css( { 'object-fit': 'cover' } )
+					: filePlaceholder( media );
 				const thumb = $( '<button type="button" class="uplink-mbe-modal-thumb uplink-mbe-modal-inspect" />' ).attr( { 'data-id': media.id, 'aria-label': `${ config.strings.attachmentDetails }: ${ media.title }` } ).append( thumbnail );
 				const details = $( '<span class="uplink-mbe-modal-details" />' ).append(
 					$( '<span class="uplink-mbe-modal-item-title" />' ).text( media.title ),
@@ -520,7 +533,11 @@
 			const index = this.media.indexOf( media );
 			this.$inspector.removeAttr( 'hidden' );
 			this.$content.addClass( 'has-inspector' );
-			this.$inspectorPreview.empty().append( $( '<img />' ).attr( { src: media.isImage ? ( media.url || media.thumbnail ) : media.thumbnail, alt: media.alt || '' } ) );
+			this.$inspectorPreview.empty().append(
+				media.isImage || media.hasPreview
+					? $( '<img />' ).attr( { src: media.isImage ? ( media.url || media.thumbnail ) : media.thumbnail, alt: media.alt || '' } )
+					: filePlaceholder( media )
+			);
 			this.$inspector.find( '.uplink-mbe-modal-inspector-name' ).text( media.filename || media.title );
 			this.$inspectorMeta.text( [ media.dimensions, media.fileSize, media.author ].filter( ( value ) => value && '—' !== value ).join( ' · ' ) );
 			this.$inspectorTitle.val( media.title || '' );

@@ -32,6 +32,7 @@ final class Native_Media_Library {
 		add_action( 'wp_ajax_uplink_mbe_update_attachment', array( $this, 'ajax_update_attachment' ) );
 		add_action( 'wp_ajax_uplink_mbe_attachment_usage', array( $this, 'ajax_attachment_usage' ) );
 		add_action( 'wp_ajax_uplink_mbe_media_health', array( $this, 'ajax_media_health' ) );
+		add_action( 'wp_ajax_uplink_mbe_save_appearance', array( $this, 'ajax_save_appearance' ) );
 		add_action( 'wp_ajax_uplink_mbe_delete_media', array( $this, 'ajax_delete_media' ) );
 		add_action( 'add_attachment', array( $this, 'invalidate_media_health' ) );
 		add_action( 'edit_attachment', array( $this, 'invalidate_media_health' ) );
@@ -163,7 +164,14 @@ final class Native_Media_Library {
 		wp_enqueue_script( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.js', array( 'media-editor' ), UPLINK_MBE_ASSET_VERSION, true );
 
 		$taxonomy        = get_taxonomy( $this->etch->taxonomy() );
-		$gallery_enabled = ! empty( Plugin::settings()['collection_gallery'] );
+		$settings        = Plugin::settings();
+		$gallery_enabled = ! empty( $settings['collection_gallery'] );
+		$palette         = array( 'light' => array(), 'dark' => array() );
+		foreach ( Plugin::appearance_defaults() as $mode => $colors ) {
+			foreach ( $colors as $name => $fallback ) {
+				$palette[ $mode ][ $name ] = $settings[ $mode . '_' . $name ] ?? $fallback;
+			}
+		}
 		wp_localize_script(
 			'uplink-mbe-native-media',
 			'uplinkMbeNativeMedia',
@@ -176,6 +184,10 @@ final class Native_Media_Library {
 				'pagination'   => ! empty( Plugin::settings()['native_pagination'] ),
 				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
 				'galleryEnabled' => $gallery_enabled,
+				'canCustomizeAppearance' => current_user_can( 'manage_options' ),
+				'appearance'    => $settings['appearance'],
+				'palette'       => $palette,
+				'paletteDefaults' => Plugin::appearance_defaults(),
 				'initialAttachmentId' => $initial_attachment_id,
 				'initialAction' => $initial_action,
 				'openGalleryGenerator' => $gallery_enabled && isset( $_GET['mbe_gallery_generator'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['mbe_gallery_generator'] ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This only opens a non-mutating interface panel.
@@ -275,6 +287,11 @@ final class Native_Media_Library {
 					'scannedNow'           => __( 'Scanned just now', 'media-bridge-for-etch' ),
 					'galleryChoose'         => __( 'Choose a collection to preview its gallery.', 'media-bridge-for-etch' ),
 					'shortcodeCopied'       => __( 'Shortcode copied.', 'media-bridge-for-etch' ),
+					'appearanceSaved'       => __( 'Appearance saved.', 'media-bridge-for-etch' ),
+					'appearanceAdjusted'    => __( 'Appearance saved. Some colors were restored to accessible values.', 'media-bridge-for-etch' ),
+					'appearanceExported'    => __( 'Appearance exported.', 'media-bridge-for-etch' ),
+					'appearanceImported'    => __( 'Appearance imported for preview. Save to apply it.', 'media-bridge-for-etch' ),
+					'appearanceImportError' => __( 'That file is not a valid Media Bridge appearance export.', 'media-bridge-for-etch' ),
 				),
 			)
 		);
@@ -289,6 +306,8 @@ final class Native_Media_Library {
 		$appearance      = Plugin::settings()['appearance'];
 		$gallery_enabled = ! empty( Plugin::settings()['collection_gallery'] );
 		$manager_label = $this->manager_label();
+		$palette_fields = $this->palette_fields();
+		$palette_settings = Plugin::settings();
 		/* translators: %s is the administrator-defined media manager label. */
 		$about_label = sprintf( __( 'About %s', 'media-bridge-for-etch' ), $manager_label );
 		/* translators: %s is the administrator-defined media manager label. */
@@ -325,7 +344,34 @@ final class Native_Media_Library {
 						<button type="button" class="uplink-mbe-icon-button" id="uplink-mbe-new-collection" aria-label="<?php esc_attr_e( 'New collection', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'New collection', 'media-bridge-for-etch' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z"></path><path d="M12 12v5M9.5 14.5h5"></path></svg></button>
 						<button type="button" class="uplink-mbe-icon-button" id="uplink-mbe-manage-collections" aria-label="<?php esc_attr_e( 'Manage collections', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Manage collections', 'media-bridge-for-etch' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg></button>
 					<?php endif; ?>
+					<?php if ( current_user_can( 'manage_options' ) ) : ?>
+						<button type="button" class="uplink-mbe-icon-button" id="uplink-mbe-appearance-toggle" aria-expanded="false" aria-controls="uplink-mbe-appearance-panel" aria-label="<?php esc_attr_e( 'Customize appearance', 'media-bridge-for-etch' ); ?>" title="<?php esc_attr_e( 'Customize appearance', 'media-bridge-for-etch' ); ?>"><span class="uplink-mbe-palette-icon" aria-hidden="true"></span></button>
+					<?php endif; ?>
 				</div>
+				<?php if ( current_user_can( 'manage_options' ) ) : ?>
+				<div class="uplink-mbe-appearance-panel" id="uplink-mbe-appearance-panel" role="dialog" aria-modal="false" aria-labelledby="uplink-mbe-appearance-title" hidden>
+					<div class="uplink-mbe-appearance-header"><div><h2 id="uplink-mbe-appearance-title"><?php esc_html_e( 'Customize appearance', 'media-bridge-for-etch' ); ?></h2><p><?php esc_html_e( 'Changes preview in the manager as you edit.', 'media-bridge-for-etch' ); ?></p></div><button type="button" class="uplink-mbe-popover-close" data-appearance-close aria-label="<?php esc_attr_e( 'Close appearance settings', 'media-bridge-for-etch' ); ?>">&times;</button></div>
+					<form id="uplink-mbe-appearance-form">
+						<div class="uplink-mbe-appearance-scroll">
+						<label class="uplink-mbe-appearance-select" for="uplink-mbe-appearance"><span><?php esc_html_e( 'Default appearance', 'media-bridge-for-etch' ); ?></span><select id="uplink-mbe-appearance" name="appearance"><option value="auto" <?php selected( $appearance, 'auto' ); ?>><?php esc_html_e( 'Auto, match device', 'media-bridge-for-etch' ); ?></option><option value="light" <?php selected( $appearance, 'light' ); ?>><?php esc_html_e( 'Light', 'media-bridge-for-etch' ); ?></option><option value="dark" <?php selected( $appearance, 'dark' ); ?>><?php esc_html_e( 'Dark', 'media-bridge-for-etch' ); ?></option></select></label>
+						<div class="uplink-mbe-palette-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Palette preview', 'media-bridge-for-etch' ); ?>"><button type="button" class="uplink-mbe-palette-tab" role="tab" id="uplink-mbe-palette-light-tab" data-palette-tab="light" aria-selected="true" aria-controls="uplink-mbe-palette-light"><?php esc_html_e( 'Light palette', 'media-bridge-for-etch' ); ?></button><button type="button" class="uplink-mbe-palette-tab" role="tab" id="uplink-mbe-palette-dark-tab" data-palette-tab="dark" aria-selected="false" aria-controls="uplink-mbe-palette-dark" tabindex="-1"><?php esc_html_e( 'Dark palette', 'media-bridge-for-etch' ); ?></button></div>
+						<?php foreach ( array( 'light', 'dark' ) as $mode ) : ?>
+						<div class="uplink-mbe-appearance-palette" id="uplink-mbe-palette-<?php echo esc_attr( $mode ); ?>" role="tabpanel" aria-labelledby="uplink-mbe-palette-<?php echo esc_attr( $mode ); ?>-tab" data-palette-panel="<?php echo esc_attr( $mode ); ?>" <?php echo 'dark' === $mode ? 'hidden' : ''; ?>>
+							<?php foreach ( $palette_fields as $group_label => $fields ) : ?>
+							<fieldset class="uplink-mbe-palette-group"><legend><?php echo esc_html( $group_label ); ?></legend>
+								<?php foreach ( $fields as $name => $label ) : $key = $mode . '_' . $name; ?>
+								<label class="uplink-mbe-color-control" for="uplink-mbe-color-<?php echo esc_attr( str_replace( '_', '-', $key ) ); ?>"><span><?php echo esc_html( $label ); ?></span><input type="color" id="uplink-mbe-color-<?php echo esc_attr( str_replace( '_', '-', $key ) ); ?>" name="<?php echo esc_attr( $key ); ?>" value="<?php echo esc_attr( $palette_settings[ $key ] ); ?>" data-palette-color="<?php echo esc_attr( $name ); ?>" data-palette-mode="<?php echo esc_attr( $mode ); ?>"><output><?php echo esc_html( strtoupper( $palette_settings[ $key ] ) ); ?></output></label>
+								<?php endforeach; ?>
+							</fieldset>
+							<?php endforeach; ?>
+						</div>
+						<?php endforeach; ?>
+						<p class="uplink-mbe-appearance-help"><?php esc_html_e( 'Saving restores any foreground colors that fall below WCAG 2.2 AA contrast.', 'media-bridge-for-etch' ); ?></p>
+						</div>
+						<div class="uplink-mbe-appearance-actions"><button type="button" class="button" id="uplink-mbe-reset-palette"><?php esc_html_e( 'Reset palette', 'media-bridge-for-etch' ); ?></button><div class="uplink-mbe-appearance-transfer"><button type="button" class="button" id="uplink-mbe-export-appearance"><?php esc_html_e( 'Export', 'media-bridge-for-etch' ); ?></button><button type="button" class="button" id="uplink-mbe-import-appearance"><?php esc_html_e( 'Import', 'media-bridge-for-etch' ); ?></button><input type="file" id="uplink-mbe-import-appearance-file" class="screen-reader-text" accept=".json,application/json" aria-label="<?php esc_attr_e( 'Choose an appearance JSON file', 'media-bridge-for-etch' ); ?>"></div><span class="spinner" id="uplink-mbe-appearance-spinner"></span><div class="uplink-mbe-appearance-commit"><button type="button" class="button" data-appearance-close><?php esc_html_e( 'Cancel', 'media-bridge-for-etch' ); ?></button><button type="submit" class="button button-primary"><?php esc_html_e( 'Save appearance', 'media-bridge-for-etch' ); ?></button></div></div><p id="uplink-mbe-appearance-status" class="screen-reader-text" role="status" aria-live="polite"></p>
+					</form>
+				</div>
+				<?php endif; ?>
 			</div>
 
 			<?php if ( ! $this->etch->is_available() ) : ?>
@@ -607,6 +653,55 @@ final class Native_Media_Library {
 	private function manager_label(): string {
 		$label = trim( (string) ( Plugin::settings()['manager_label'] ?? '' ) );
 		return '' !== $label ? $label : __( 'Etch Collections', 'media-bridge-for-etch' );
+	}
+
+	/**
+	 * Group the manager color controls by their job in the interface.
+	 *
+	 * @return array<string, array<string, string>>
+	 */
+	private function palette_fields(): array {
+		return array(
+			__( 'Surfaces and text', 'media-bridge-for-etch' ) => array(
+				'background'    => __( 'Page background', 'media-bridge-for-etch' ),
+				'surface'       => __( 'Cards and panels', 'media-bridge-for-etch' ),
+				'surface_muted' => __( 'Muted surface', 'media-bridge-for-etch' ),
+				'text'          => __( 'Primary text', 'media-bridge-for-etch' ),
+				'muted'         => __( 'Muted text', 'media-bridge-for-etch' ),
+				'border'        => __( 'Borders', 'media-bridge-for-etch' ),
+				'soft_border'   => __( 'Soft borders', 'media-bridge-for-etch' ),
+				'preview'       => __( 'Preview background', 'media-bridge-for-etch' ),
+				'badge'         => __( 'Badge background', 'media-bridge-for-etch' ),
+			),
+			__( 'Controls and accents', 'media-bridge-for-etch' ) => array(
+				'control'        => __( 'Control background', 'media-bridge-for-etch' ),
+				'control_border' => __( 'Control border', 'media-bridge-for-etch' ),
+				'accent'         => __( 'Accent', 'media-bridge-for-etch' ),
+				'accent_icon'    => __( 'Icon on accent', 'media-bridge-for-etch' ),
+				'notification'   => __( 'Notification background', 'media-bridge-for-etch' ),
+				'notification_text' => __( 'Notification text', 'media-bridge-for-etch' ),
+				'accent_soft'    => __( 'Soft accent', 'media-bridge-for-etch' ),
+				'accent_hover'   => __( 'Accent hover', 'media-bridge-for-etch' ),
+			),
+			__( 'Status colors', 'media-bridge-for-etch' ) => array(
+				'alt'          => __( 'Alt text background', 'media-bridge-for-etch' ),
+				'alt_text'     => __( 'Alt text foreground', 'media-bridge-for-etch' ),
+				'guide'        => __( 'Guide background', 'media-bridge-for-etch' ),
+				'guide_border' => __( 'Guide border', 'media-bridge-for-etch' ),
+				'guide_text'   => __( 'Guide text', 'media-bridge-for-etch' ),
+				'drop_bg'      => __( 'Drop target background', 'media-bridge-for-etch' ),
+				'drop_border'  => __( 'Drop target border', 'media-bridge-for-etch' ),
+				'drop_text'    => __( 'Drop target text', 'media-bridge-for-etch' ),
+				'danger'       => __( 'Destructive text', 'media-bridge-for-etch' ),
+				'danger_solid' => __( 'Destructive background', 'media-bridge-for-etch' ),
+				'danger_icon'  => __( 'Icon on destructive background', 'media-bridge-for-etch' ),
+			),
+			__( 'Scrollbars', 'media-bridge-for-etch' ) => array(
+				'scrollbar_track' => __( 'Track', 'media-bridge-for-etch' ),
+				'scrollbar_thumb' => __( 'Thumb', 'media-bridge-for-etch' ),
+				'scrollbar_hover' => __( 'Thumb hover', 'media-bridge-for-etch' ),
+			),
+		);
 	}
 
 
@@ -1369,6 +1464,12 @@ final class Native_Media_Library {
 	private function attachment_data( int $attachment_id ): array {
 		$url       = wp_get_attachment_url( $attachment_id );
 		$thumbnail = wp_get_attachment_image_url( $attachment_id, 'medium' );
+		$is_image  = wp_attachment_is_image( $attachment_id );
+		if ( ! $thumbnail && ! $is_image ) {
+			$poster_id = (int) get_post_thumbnail_id( $attachment_id );
+			$thumbnail = $poster_id ? wp_get_attachment_image_url( $poster_id, 'medium' ) : false;
+		}
+		$has_preview = (bool) $thumbnail;
 		$terms     = wp_get_object_terms( $attachment_id, $this->etch->taxonomy(), array( 'fields' => 'ids' ) );
 		$file      = get_attached_file( $attachment_id );
 		$filename  = $file ? wp_basename( $file ) : wp_basename( (string) $url );
@@ -1398,7 +1499,8 @@ final class Native_Media_Library {
 			'attached'    => $attachment instanceof \WP_Post && 0 < (int) $attachment->post_parent,
 			'url'         => (string) $url,
 			'thumbnail'   => (string) ( $thumbnail ?: wp_mime_type_icon( $attachment_id ) ),
-			'isImage'     => wp_attachment_is_image( $attachment_id ),
+			'hasPreview'  => $has_preview,
+			'isImage'     => $is_image,
 			'collections' => is_wp_error( $terms ) ? array() : array_map( 'intval', $terms ),
 			'editUrl'     => (string) get_edit_post_link( $attachment_id, 'raw' ),
 			'canDelete'   => current_user_can( 'delete_post', $attachment_id ),
@@ -1817,27 +1919,81 @@ final class Native_Media_Library {
 		}
 	}
 
+	public function ajax_save_appearance(): void {
+		check_ajax_referer( self::NONCE, 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to change the media appearance.', 'media-bridge-for-etch' ) ), 403 );
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON values are decoded and sanitized as hex colors below.
+		$submitted = json_decode( wp_unslash( $_POST['settings'] ?? '{}' ), true );
+		if ( ! is_array( $submitted ) ) {
+			wp_send_json_error( array( 'message' => __( 'The appearance settings were not valid.', 'media-bridge-for-etch' ) ), 400 );
+		}
+		$current   = Plugin::settings();
+		$sanitized = Plugin::sanitize_appearance( $submitted, $current );
+		$adjusted  = false;
+		foreach ( $sanitized as $key => $value ) {
+			if ( isset( $submitted[ $key ] ) && strtolower( (string) $submitted[ $key ] ) !== strtolower( (string) $value ) ) {
+				$adjusted = true;
+				break;
+			}
+		}
+		Plugin::update_settings( array_merge( $current, $sanitized ) );
+
+		$palette = array( 'light' => array(), 'dark' => array() );
+		foreach ( Plugin::appearance_defaults() as $mode => $colors ) {
+			foreach ( $colors as $name => $fallback ) {
+				$palette[ $mode ][ $name ] = $sanitized[ $mode . '_' . $name ] ?? $fallback;
+			}
+		}
+		wp_send_json_success(
+			array(
+				'appearance' => $sanitized['appearance'],
+				'palette'    => $palette,
+				'adjusted'   => $adjusted,
+			)
+		);
+	}
+
 	private function custom_color_css( bool $modal = false ): string {
 		$settings = Plugin::settings();
-		if ( $modal ) {
-			return sprintf(
-				':is(.uplink-mbe-modal-browser,.media-modal.uplink-mbe-frame){--mbe-modal-accent:%1$s;--mbe-modal-accent-icon:%2$s;--mbe-modal-accent-soft:color-mix(in srgb,var(--mbe-modal-accent) 18%%,var(--mbe-modal-surface));--mbe-modal-accent-text:var(--mbe-modal-accent)}:is(.uplink-mbe-modal-browser,.media-modal.uplink-mbe-frame).uplink-mbe-theme-dark{--mbe-modal-accent:%3$s;--mbe-modal-accent-icon:%4$s;--mbe-modal-bg:%5$s;--mbe-modal-surface:%6$s}@media(prefers-color-scheme:dark){:is(.uplink-mbe-modal-browser,.media-modal.uplink-mbe-frame).uplink-mbe-theme-auto{--mbe-modal-accent:%3$s;--mbe-modal-accent-icon:%4$s;--mbe-modal-bg:%5$s;--mbe-modal-surface:%6$s}}',
-				esc_attr( $settings['light_accent'] ),
-				esc_attr( $settings['light_accent_icon'] ),
-				esc_attr( $settings['dark_accent'] ),
-				esc_attr( $settings['dark_accent_icon'] ),
-				esc_attr( $settings['dark_background'] ),
-				esc_attr( $settings['dark_surface'] )
-			);
-		}
-		return sprintf(
-			'.uplink-mbe-native-wrap{--mbe-accent:%1$s;--mbe-accent-icon:%2$s;--mbe-accent-soft:color-mix(in srgb,var(--mbe-accent) 18%%,var(--mbe-surface));--mbe-accent-hover:color-mix(in srgb,var(--mbe-accent) 88%%,var(--mbe-text))}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{--mbe-accent:%3$s;--mbe-accent-icon:%4$s;--mbe-surface-muted:%5$s;--mbe-surface:%6$s;background:%5$s}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{--mbe-accent:%3$s;--mbe-accent-icon:%4$s;--mbe-surface-muted:%5$s;--mbe-surface:%6$s;background:%5$s}}',
-			esc_attr( $settings['light_accent'] ),
-			esc_attr( $settings['light_accent_icon'] ),
-			esc_attr( $settings['dark_accent'] ),
-			esc_attr( $settings['dark_accent_icon'] ),
-			esc_attr( $settings['dark_background'] ),
-			esc_attr( $settings['dark_surface'] )
+		$native_map = array(
+			'background' => 'background', 'surface' => 'surface', 'surface_muted' => 'surface-muted', 'text' => 'text',
+			'muted' => 'muted', 'border' => 'border', 'soft_border' => 'soft-border', 'control' => 'control',
+			'control_border' => 'control-border', 'preview' => 'preview', 'badge' => 'badge', 'accent' => 'accent',
+			'accent_icon' => 'accent-icon', 'notification' => 'notification', 'notification_text' => 'notification-text', 'accent_soft' => 'accent-soft', 'accent_hover' => 'accent-hover', 'alt' => 'alt',
+			'alt_text' => 'alt-text', 'guide' => 'guide', 'guide_border' => 'guide-border', 'guide_text' => 'guide-text',
+			'drop_bg' => 'drop-bg', 'drop_border' => 'drop-border', 'drop_text' => 'drop-text', 'danger' => 'danger',
+			'danger_solid' => 'danger-solid', 'danger_icon' => 'danger-icon', 'scrollbar_track' => 'scrollbar-track', 'scrollbar_thumb' => 'scrollbar-thumb',
+			'scrollbar_hover' => 'scrollbar-hover',
 		);
+		$modal_map = array(
+			'background' => 'bg', 'surface' => 'surface', 'surface_muted' => 'footer', 'text' => 'text', 'muted' => 'muted',
+			'border' => 'border', 'soft_border' => 'soft-border', 'control' => 'control', 'control_border' => 'hover-border',
+			'preview' => 'preview', 'badge' => 'badge', 'accent' => 'accent', 'accent_icon' => 'accent-icon', 'notification' => 'notification', 'notification_text' => 'notification-text',
+			'accent_soft' => 'accent-soft', 'accent_hover' => 'accent-text', 'alt' => 'alt', 'alt_text' => 'alt-text',
+			'guide' => 'guide', 'guide_border' => 'guide-border', 'guide_text' => 'guide-text', 'drop_bg' => 'drop-bg',
+			'drop_border' => 'drop-border', 'drop_text' => 'drop-text', 'danger' => 'danger', 'danger_solid' => 'danger-solid', 'danger_icon' => 'danger-icon',
+			'scrollbar_track' => 'scrollbar-track', 'scrollbar_thumb' => 'scrollbar-thumb', 'scrollbar_hover' => 'scrollbar-hover',
+		);
+		$declarations = static function ( string $mode, string $prefix, array $map ) use ( $settings ): string {
+			$css = '';
+			foreach ( $map as $setting => $variable ) {
+				$css .= '--' . $prefix . $variable . ':' . esc_attr( $settings[ $mode . '_' . $setting ] ) . ';';
+			}
+			return $css;
+		};
+
+		if ( $modal ) {
+			$selector = ':is(.uplink-mbe-modal-browser,.media-modal.uplink-mbe-frame)';
+			$light = $declarations( 'light', 'mbe-modal-', $modal_map );
+			$dark  = $declarations( 'dark', 'mbe-modal-', $modal_map );
+			return $selector . '{' . $light . '}' . $selector . '.uplink-mbe-theme-dark{' . $dark . '}@media(prefers-color-scheme:dark){' . $selector . '.uplink-mbe-theme-auto{' . $dark . '}}';
+		}
+
+		$light = $declarations( 'light', 'mbe-', $native_map );
+		$dark  = $declarations( 'dark', 'mbe-', $native_map );
+		return '.uplink-mbe-native-wrap{' . $light . '}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{' . $dark . '}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{' . $dark . '}}';
 	}
 }

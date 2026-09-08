@@ -176,7 +176,7 @@ final class Plugin {
 	}
 
 	public static function defaults(): array {
-		return array(
+		$defaults = array(
 			'enabled'          => 1,
 			'provider'         => 'native',
 			'conflict_mode'    => 'latest',
@@ -184,12 +184,6 @@ final class Plugin {
 			'native_pagination' => 0,
 			'parent_count_display' => 'direct',
 			'appearance'       => 'auto',
-			'light_accent'     => '#2271b1',
-			'light_accent_icon' => '#ffffff',
-			'dark_accent'      => '#72aee6',
-			'dark_accent_icon' => '#1d2327',
-			'dark_background'  => '#171a1d',
-			'dark_surface'     => '#23272b',
 			'manager_label'    => 'Etch Collections',
 			'default_media_screen' => 0,
 			'collection_gallery' => 1,
@@ -199,6 +193,178 @@ final class Plugin {
 			'delete_data_on_uninstall' => 0,
 			'deep_folder_mode' => 'nearest_parent',
 		);
+		foreach ( self::appearance_defaults() as $mode => $colors ) {
+			foreach ( $colors as $name => $value ) {
+				$defaults[ $mode . '_' . $name ] = $value;
+			}
+		}
+		return $defaults;
+	}
+
+	/**
+	 * Return every editable color used by the media manager and media modal.
+	 *
+	 * @return array<string, array<string, string>>
+	 */
+	public static function appearance_defaults(): array {
+		return array(
+			'light' => array(
+				'background'       => '#f6f7f7',
+				'surface'          => '#ffffff',
+				'surface_muted'    => '#f6f7f7',
+				'text'             => '#1d2327',
+				'muted'            => '#646970',
+				'border'           => '#dcdcde',
+				'soft_border'      => '#edf0f2',
+				'control'          => '#ffffff',
+				'control_border'   => '#c3c4c7',
+				'preview'          => '#f0f0f1',
+				'badge'            => '#f0f0f1',
+				'accent'           => '#2271b1',
+				'accent_icon'      => '#ffffff',
+				'notification'     => '#1d2327',
+				'notification_text' => '#ffffff',
+				'accent_soft'      => '#eaf3fb',
+				'accent_hover'     => '#135e96',
+				'alt'              => '#e8f7ee',
+				'alt_text'         => '#176b3a',
+				'guide'            => '#f6fafe',
+				'guide_border'     => '#c7d7e6',
+				'guide_text'       => '#3c434a',
+				'drop_bg'          => '#d7f0df',
+				'drop_border'      => '#007a1f',
+				'drop_text'        => '#1d2327',
+				'danger'           => '#b32d2e',
+				'danger_solid'     => '#b32d2e',
+				'danger_icon'      => '#ffffff',
+				'scrollbar_track'  => '#f0f0f1',
+				'scrollbar_thumb'  => '#787c82',
+				'scrollbar_hover'  => '#50575e',
+			),
+			'dark' => array(
+				'background'       => '#171a1d',
+				'surface'          => '#23272b',
+				'surface_muted'    => '#1b1f23',
+				'text'             => '#f0f0f1',
+				'muted'            => '#b2b8bf',
+				'border'           => '#444c56',
+				'soft_border'      => '#383f47',
+				'control'          => '#2c3338',
+				'control_border'   => '#59636e',
+				'preview'          => '#111417',
+				'badge'            => '#343a40',
+				'accent'           => '#72aee6',
+				'accent_icon'      => '#1d2327',
+				'notification'     => '#f0f0f1',
+				'notification_text' => '#1d2327',
+				'accent_soft'      => '#20384c',
+				'accent_hover'     => '#b9dcfa',
+				'alt'              => '#173c28',
+				'alt_text'         => '#b7f7ca',
+				'guide'            => '#202a33',
+				'guide_border'     => '#40566a',
+				'guide_text'       => '#d7dde3',
+				'drop_bg'          => '#173c28',
+				'drop_border'      => '#62c77d',
+				'drop_text'        => '#dff7e6',
+				'danger'           => '#ff8085',
+				'danger_solid'     => '#b32d2e',
+				'danger_icon'      => '#ffffff',
+				'scrollbar_track'  => '#171a1d',
+				'scrollbar_thumb'  => '#6f7a86',
+				'scrollbar_hover'  => '#8c98a4',
+			),
+		);
+	}
+
+	/**
+	 * Sanitize the appearance controls and preserve accessible foreground pairs.
+	 */
+	public static function sanitize_appearance( array $input, ?array $base = null ): array {
+		$base       = wp_parse_args( $base ?? self::settings(), self::defaults() );
+		$appearance = sanitize_key( $input['appearance'] ?? $base['appearance'] );
+		if ( ! in_array( $appearance, array( 'auto', 'light', 'dark' ), true ) ) {
+			$appearance = 'auto';
+		}
+		$result = array( 'appearance' => $appearance );
+		foreach ( self::appearance_defaults() as $mode => $defaults ) {
+			foreach ( $defaults as $name => $fallback ) {
+				$key = $mode . '_' . $name;
+				$result[ $key ] = sanitize_hex_color( (string) ( $input[ $key ] ?? $base[ $key ] ?? $fallback ) ) ?: $fallback;
+			}
+			$against = array(
+				'text'            => array( 'background', 'surface', 'surface_muted', 'control' ),
+				'muted'           => array( 'background', 'surface', 'surface_muted', 'control' ),
+				'accent'          => array( 'background', 'surface', 'control' ),
+				'accent_icon'     => array( 'accent' ),
+				'danger_icon'     => array( 'danger_solid' ),
+				'accent_hover'    => array( 'background', 'surface', 'control' ),
+				'alt_text'        => array( 'alt' ),
+				'guide_text'      => array( 'guide' ),
+				'drop_text'       => array( 'drop_bg' ),
+				'danger'          => array( 'background', 'surface', 'control' ),
+				'scrollbar_thumb' => array( 'scrollbar_track' ),
+				'scrollbar_hover' => array( 'scrollbar_track' ),
+			);
+			$notification_text = $mode . '_notification_text';
+			$notification      = $mode . '_notification';
+			if ( self::contrast_ratio( $result[ $notification_text ], $result[ $notification ] ) < 4.5 ) {
+				$result[ $notification ] = self::accessible_background( $result[ $notification ], $result[ $notification_text ], 4.5 );
+			}
+			foreach ( $against as $foreground => $backgrounds ) {
+				$minimum = in_array( $foreground, array( 'accent_icon', 'danger_icon', 'scrollbar_thumb', 'scrollbar_hover' ), true ) ? 3.0 : 4.5;
+				foreach ( $backgrounds as $background ) {
+					if ( self::contrast_ratio( $result[ $mode . '_' . $foreground ], $result[ $mode . '_' . $background ] ) < $minimum ) {
+						$result[ $mode . '_' . $foreground ] = $defaults[ $foreground ];
+						break;
+					}
+				}
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * Find the smallest black or white mix that gives text sufficient contrast.
+	 */
+	private static function accessible_background( string $background, string $foreground, float $minimum ): string {
+		$source = array_map( 'hexdec', str_split( ltrim( $background, '#' ), 2 ) );
+		$best = '';
+		$best_step = 257;
+
+		foreach ( array( 0, 255 ) as $target ) {
+			for ( $step = 1; $step <= 256; $step++ ) {
+				$mix = $step / 256;
+				$channels = array_map(
+					static fn( int $channel ): int => (int) round( $channel + ( $target - $channel ) * $mix ),
+					$source
+				);
+				$candidate = sprintf( '#%02x%02x%02x', $channels[0], $channels[1], $channels[2] );
+				if ( self::contrast_ratio( $foreground, $candidate ) >= $minimum ) {
+					if ( $step < $best_step ) {
+						$best = $candidate;
+						$best_step = $step;
+					}
+					break;
+				}
+			}
+		}
+
+		return $best ?: ( self::contrast_ratio( $foreground, '#000000' ) >= $minimum ? '#000000' : '#ffffff' );
+	}
+
+	public static function update_settings( array $settings ): bool {
+		return update_option( self::SETTINGS_OPTION, wp_parse_args( $settings, self::defaults() ), false );
+	}
+
+	private static function contrast_ratio( string $first, string $second ): float {
+		$values = array();
+		foreach ( array( $first, $second ) as $color ) {
+			$channels = array_map( static fn( string $hex ): float => hexdec( $hex ) / 255, str_split( ltrim( $color, '#' ), 2 ) );
+			$channels = array_map( static fn( float $channel ): float => $channel <= 0.04045 ? $channel / 12.92 : ( ( $channel + 0.055 ) / 1.055 ) ** 2.4, $channels );
+			$values[] = ( 0.2126 * $channels[0] ) + ( 0.7152 * $channels[1] ) + ( 0.0722 * $channels[2] );
+		}
+		return ( max( $values ) + 0.05 ) / ( min( $values ) + 0.05 );
 	}
 
 	public static function settings(): array {
