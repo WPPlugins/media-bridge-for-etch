@@ -40,12 +40,22 @@
 	}
 
 	function applyFrameTheme( frame ) {
-		window.requestAnimationFrame( () => {
+		const apply = () => {
 			const appearance = [ 'light', 'dark', 'auto' ].includes( config.appearance ) ? config.appearance : 'auto';
-			frame.$el?.closest( '.media-modal' )
+			const $modal = frame.$el?.closest( '.media-modal' );
+			if ( ! $modal?.length ) {
+				return false;
+			}
+
+			$modal
 				.removeClass( 'uplink-mbe-theme-light uplink-mbe-theme-dark uplink-mbe-theme-auto' )
 				.addClass( `uplink-mbe-frame uplink-mbe-theme-${ appearance }` );
-		} );
+			return true;
+		};
+
+		if ( ! apply() ) {
+			window.requestAnimationFrame( apply );
+		}
 	}
 
 	async function refreshAfterUpload( frame, attachment ) {

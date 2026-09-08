@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.0.4
+Stable tag: 2.0.5
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -143,18 +143,22 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 
 == Screenshots ==
 
-1. The native Etch Collections media workspace with collection filtering, adjustable thumbnail sizing, bulk selection tools, and dark appearance.
-2. The full-screen attachment editor with previous and next navigation, a large preview, metadata editing, EXIF, file data, and collection membership.
-3. The Etch Collections tab inside the WordPress media selector with its attachment inspector.
-4. The Media Bridge settings with organization mode, custom manager label, pagination, default Media screen, and current plugin status.
+1. The native Etch Collections media workspace in masonry view, with collection navigation, media indicators, selection tools, and dark appearance.
+2. The full-screen attachment editor with a large preview, metadata editing, EXIF camera details, and available GPS data.
+3. The Etch Collections tab inside the WordPress media selector, with collection navigation, search, filters, and media indicators.
+4. The Media Bridge settings with native organization mode, Etch image metadata options, data cleanup controls, and current plugin status.
 5. Manage multiple collections at once with comma-delimited creation and taxonomy-only deletion.
-6. Browse media in a compact list view with media type, file-extension, and upload-date filters.
-7. Customize the manager and media selector palettes with live light- and dark-mode previews and WCAG contrast protection.
-8. Choose a parent or child collection directly in the Collection Gallery block.
-9. Build and preview a collection-powered gallery with the visual shortcode generator.
+6. Browse media in a compact list view with the unified media type, MIME subtype, uploader, date, dimension, size, and alt-text filters.
+7. Customize every manager color with live light- and dark-palette previews, import and export, and WCAG contrast protection.
+8. Scan Media Health for broken files, missing alt text or image sizes, oversized files, obsolete formats, and decorative images.
+9. Upload files through the themed media modal or switch directly to Etch Collections and Instant Images when available.
 10. Use the Gallery & shortcode documentation tab for block guidance, shortcode attributes, and lightbox options.
 
 == Upgrade Notice ==
+
+= 2.0.5 =
+
+Keeps the media selector stable while switching tabs and separates primary title text from selected-state accent text.
 
 = 2.0.4 =
 
@@ -189,6 +193,13 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.0.5 =
+
+* Keeps the WordPress upload, Etch Collections, and Instant Images tabs within one stable media-selector frame.
+* Adds separate Accent text colors for selected-state labels in light and dark palettes.
+* Uses Primary text consistently for media titles, including hover and keyboard-focus states.
+* Includes Accent text in live appearance previews, WCAG 2.2 AA validation, reset, import, and export.
 
 = 2.0.4 =
 

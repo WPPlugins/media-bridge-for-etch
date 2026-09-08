@@ -225,6 +225,7 @@
 		preview: 'preview',
 		badge: 'badge',
 		accent: 'accent',
+		accent_text: 'accent-text',
 		accent_icon: 'accent-icon',
 		notification: 'notification',
 		notification_text: 'notification-text',
@@ -323,7 +324,7 @@
 				throw new Error( config.strings.appearanceImportError );
 			}
 			expectedColors.forEach( ( name ) => {
-				const value = data.palette[ mode ][ name ];
+				const value = data.palette[ mode ][ name ] ?? ( 'accent_text' === name ? config.paletteDefaults?.[ mode ]?.accent_text : undefined );
 				if ( 'string' !== typeof value || ! /^#[0-9a-f]{6}$/i.test( value ) ) {
 					throw new Error( config.strings.appearanceImportError );
 				}

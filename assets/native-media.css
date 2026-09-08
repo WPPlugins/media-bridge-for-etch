@@ -626,6 +626,7 @@ body.media_page_etch-collections #wpfooter {
 	--mbe-surface: #fff;
 	--mbe-muted: #646970;
 	--mbe-accent: #2271b1;
+	--mbe-accent-text: #0a4b78;
 	--mbe-accent-icon: #fff;
 	--mbe-notification: #1d2327;
 	--mbe-notification-text: #fff;
@@ -702,6 +703,7 @@ body.media_page_etch-collections #wpfooter {
 	--mbe-surface: #23272b;
 	--mbe-muted: #b2b8bf;
 	--mbe-accent: #72aee6;
+	--mbe-accent-text: #b9dcfa;
 	--mbe-accent-icon: #1d2327;
 	--mbe-notification: #f0f0f1;
 	--mbe-notification-text: #1d2327;
@@ -738,7 +740,7 @@ body.media_page_etch-collections #wpfooter {
 }
 
 .uplink-mbe-native-wrap .button-link {
-	color: var(--mbe-accent);
+	color: var(--mbe-accent-text);
 }
 
 .uplink-mbe-native-wrap .button-link:hover,
@@ -1414,7 +1416,7 @@ body.media_page_etch-collections #wpfooter {
 .uplink-mbe-collection-filter.is-active {
 	background: var(--mbe-accent-soft);
 	border-color: var(--mbe-accent);
-	color: var(--mbe-accent);
+	color: var(--mbe-accent-text);
 }
 
 .uplink-mbe-collection-filter.is-drop-target {
@@ -2128,7 +2130,7 @@ body.media_page_etch-collections #wpfooter {
 	padding: 0;
 	border: 0;
 	background: transparent;
-	color: var(--mbe-accent);
+	color: var(--mbe-text);
 	font-weight: 600;
 	font-size: inherit;
 	text-align: left;
@@ -2138,7 +2140,7 @@ body.media_page_etch-collections #wpfooter {
 
 .uplink-mbe-media-title:hover,
 .uplink-mbe-media-title:focus-visible {
-	color: var(--mbe-accent-hover);
+	color: var(--mbe-text);
 	text-decoration: underline;
 }
 

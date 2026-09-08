@@ -8,11 +8,11 @@
 	--mbe-modal-control: #fff;
 	--mbe-modal-guide-text: #3c434a;
 	--mbe-modal-accent: #2271b1;
+	--mbe-modal-accent-text: #0a4b78;
 	--mbe-modal-accent-icon: #fff;
 	--mbe-modal-notification: #1d2327;
 	--mbe-modal-notification-text: #fff;
 	--mbe-modal-accent-soft: #eaf3fb;
-	--mbe-modal-accent-text: #0a4b78;
 	--mbe-modal-hover-border: #8c8f94;
 	--mbe-modal-preview: #e9ecef;
 	--mbe-modal-badge: #f0f0f1;
@@ -50,11 +50,11 @@
 	--mbe-modal-control: #2c3338;
 	--mbe-modal-guide-text: #d7dde3;
 	--mbe-modal-accent: #72aee6;
+	--mbe-modal-accent-text: #b9dcfa;
 	--mbe-modal-accent-icon: #1d2327;
 	--mbe-modal-notification: #f0f0f1;
 	--mbe-modal-notification-text: #1d2327;
 	--mbe-modal-accent-soft: #20384c;
-	--mbe-modal-accent-text: #b9dcfa;
 	--mbe-modal-hover-border: #8c98a4;
 	--mbe-modal-preview: #111417;
 	--mbe-modal-badge: #343a40;
@@ -84,6 +84,7 @@
 	--mbe-modal-muted: #50575e;
 	--mbe-modal-control: #fff;
 	--mbe-modal-accent: #2271b1;
+	--mbe-modal-accent-text: #0a4b78;
 	--mbe-modal-accent-icon: #fff;
 	--mbe-modal-notification: #1d2327;
 	--mbe-modal-notification-text: #fff;
@@ -103,6 +104,7 @@
 	--mbe-modal-muted: #c3c8ce;
 	--mbe-modal-control: #2c3338;
 	--mbe-modal-accent: #72aee6;
+	--mbe-modal-accent-text: #b9dcfa;
 	--mbe-modal-accent-icon: #1d2327;
 	--mbe-modal-notification: #f0f0f1;
 	--mbe-modal-notification-text: #1d2327;
@@ -313,6 +315,7 @@
 		--mbe-modal-text: #f0f0f1;
 		--mbe-modal-muted: #c3c8ce;
 		--mbe-modal-accent: #72aee6;
+		--mbe-modal-accent-text: #b9dcfa;
 		--mbe-modal-accent-icon: #1d2327;
 		--mbe-modal-notification: #f0f0f1;
 		--mbe-modal-notification-text: #1d2327;
@@ -739,7 +742,7 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 .uplink-mbe-modal-collection.is-active {
 	border-color: var(--mbe-modal-accent);
 	background: var(--mbe-modal-accent-soft);
-	color: var(--mbe-modal-accent);
+	color: var(--mbe-modal-accent-text);
 }
 
 .uplink-mbe-modal-collection.is-active .uplink-mbe-modal-collection-count {
@@ -906,7 +909,7 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 
 .uplink-mbe-modal-item-title {
 	padding: 0;
-	color: var(--mbe-modal-accent);
+	color: var(--mbe-modal-text);
 	font-weight: 600;
 }
 
@@ -1063,11 +1066,11 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 .uplink-mbe-modal-inspector-field input,
 .uplink-mbe-modal-inspector-field textarea { box-sizing: border-box; width: 100%; max-width: none; border-color: var(--mbe-modal-border); background: var(--mbe-modal-surface); color: var(--mbe-modal-text); text-transform: none; }
 .uplink-mbe-modal-inspector-check { display: flex; align-items: center; gap: 8px; color: var(--mbe-modal-muted); font-size: 12px; }
-.uplink-mbe-modal-inspector-notice { min-height: 18px; margin: 0; color: var(--mbe-modal-accent); font-size: 12px; }
+.uplink-mbe-modal-inspector-notice { min-height: 18px; margin: 0; color: var(--mbe-modal-accent-text); font-size: 12px; }
 .uplink-mbe-modal-inspector-notice.is-error { color: var(--mbe-modal-danger); }
 
 @media (min-width: 901px) {
-	.media-modal:has(.uplink-mbe-modal-browser) {
+	.media-modal.uplink-mbe-frame {
 		inset: 16px;
 		max-width: none;
 		max-height: none;
@@ -1178,11 +1181,11 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 		--mbe-modal-control: #2c3338;
 		--mbe-modal-guide-text: #d7dde3;
 		--mbe-modal-accent: #72aee6;
+		--mbe-modal-accent-text: #b9dcfa;
 		--mbe-modal-accent-icon: #1d2327;
 		--mbe-modal-notification: #f0f0f1;
 		--mbe-modal-notification-text: #1d2327;
 		--mbe-modal-accent-soft: #20384c;
-		--mbe-modal-accent-text: #b9dcfa;
 		--mbe-modal-hover-border: #8c98a4;
 		--mbe-modal-preview: #111417;
 		--mbe-modal-badge: #343a40;
