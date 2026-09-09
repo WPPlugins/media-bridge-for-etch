@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.0.5
+Stable tag: 2.0.6
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -146,18 +146,22 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 
 == Screenshots ==
 
-1. The native Etch Collections media workspace with collection filtering, adjustable thumbnail sizing, bulk selection tools, and dark appearance.
-2. The full-screen attachment editor with previous and next navigation, a large preview, metadata editing, EXIF, file data, and collection membership.
-3. The Etch Collections tab inside the WordPress media selector with its attachment inspector.
-4. The Media Bridge settings with organization mode, accessible appearance colors, custom manager label, pagination, default Media screen, and current plugin status.
+1. The native Etch Collections media workspace in masonry view, with collection navigation, media indicators, selection tools, and dark appearance.
+2. The full-screen attachment editor with a large preview, metadata editing, EXIF camera details, and available GPS data.
+3. The Etch Collections tab inside the WordPress media selector, with collection navigation, search, filters, and media indicators.
+4. The Media Bridge settings with native organization mode, Etch image metadata options, data cleanup controls, and current plugin status.
 5. Manage multiple collections at once with comma-delimited creation and taxonomy-only deletion.
-6. Browse media in a compact list view with media type, file-extension, and upload-date filters.
-7. Customize accessible light- and dark-mode interface colors with live contrast validation.
-8. Choose a parent or child collection directly in the Collection Gallery block.
-9. Build and preview a collection-powered gallery with the visual shortcode generator.
+6. Browse media in a compact list view with the unified media type, MIME subtype, uploader, date, dimension, size, and alt-text filters.
+7. Customize every manager color with live light- and dark-palette previews, import and export, and WCAG contrast protection.
+8. Scan Media Health for broken files, missing alt text or image sizes, oversized files, obsolete formats, and decorative images.
+9. Upload files through the themed media modal or switch directly to Etch Collections and Instant Images when available.
 10. Use the Gallery & shortcode documentation tab for block guidance, shortcode attributes, and lightbox options.
 
 == Upgrade Notice ==
+
+= 2.0.6 =
+
+Improves attachment selection and editing with a clearer tabbed inspector and stable modal controls.
 
 = 2.0.5 =
 
@@ -196,6 +200,18 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.0.6 =
+
+* Adds a context-aware attachment-details action for selecting, inserting, setting, or replacing an image based on **user feedback**.
+* Makes the full media card open attachment details while keeping its checkbox dedicated to selection.
+* Organizes attachment inspectors into Main, Metadata, and contextual EXIF tabs, with editable descriptive fields grouped under Main.
+* Uses the manager's full-screen two-pane attachment editor in the media inserter, replacing Delete with the current Insert, Set featured image, or Replace featured image action.
+* Standardizes manager and inserter metadata as matching label-and-value rows and removes the incomplete Usage indicator.
+* Unifies filter badges, active-filter counting, Clear all behavior, and attachment tabs between the manager and inserter; search remains independent from filters.
+* Returns manager uploads and Instant Images imports to the newly created attachment instead of leaving the user in a selection screen.
+* Keeps inspector tabs and action buttons fixed while the active tab content scrolls.
+* Keeps the themed media-selector footer visible while hiding only its unavailable action button.
 
 = 2.0.5 =
 

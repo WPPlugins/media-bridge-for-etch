@@ -223,8 +223,6 @@ final class Plugin {
 				'accent'           => '#2271b1',
 				'accent_text'      => '#0a4b78',
 				'accent_icon'      => '#ffffff',
-				'notification'     => '#1d2327',
-				'notification_text' => '#ffffff',
 				'accent_soft'      => '#eaf3fb',
 				'accent_hover'     => '#135e96',
 				'alt'              => '#e8f7ee',
@@ -257,8 +255,6 @@ final class Plugin {
 				'accent'           => '#72aee6',
 				'accent_text'      => '#b9dcfa',
 				'accent_icon'      => '#1d2327',
-				'notification'     => '#f0f0f1',
-				'notification_text' => '#1d2327',
 				'accent_soft'      => '#20384c',
 				'accent_hover'     => '#b9dcfa',
 				'alt'              => '#173c28',
@@ -309,11 +305,6 @@ final class Plugin {
 				'scrollbar_thumb' => array( 'scrollbar_track' ),
 				'scrollbar_hover' => array( 'scrollbar_track' ),
 			);
-			$notification_text = $mode . '_notification_text';
-			$notification      = $mode . '_notification';
-			if ( self::contrast_ratio( $result[ $notification_text ], $result[ $notification ] ) < 4.5 ) {
-				$result[ $notification ] = self::accessible_background( $result[ $notification ], $result[ $notification_text ], 4.5 );
-			}
 			foreach ( $against as $foreground => $backgrounds ) {
 				$minimum = in_array( $foreground, array( 'accent_icon', 'danger_icon', 'scrollbar_thumb', 'scrollbar_hover' ), true ) ? 3.0 : 4.5;
 				foreach ( $backgrounds as $background ) {

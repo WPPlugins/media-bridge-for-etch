@@ -10,8 +10,6 @@
 	--mbe-modal-accent: #2271b1;
 	--mbe-modal-accent-text: #0a4b78;
 	--mbe-modal-accent-icon: #fff;
-	--mbe-modal-notification: #1d2327;
-	--mbe-modal-notification-text: #fff;
 	--mbe-modal-accent-soft: #eaf3fb;
 	--mbe-modal-hover-border: #8c8f94;
 	--mbe-modal-preview: #e9ecef;
@@ -52,8 +50,6 @@
 	--mbe-modal-accent: #72aee6;
 	--mbe-modal-accent-text: #b9dcfa;
 	--mbe-modal-accent-icon: #1d2327;
-	--mbe-modal-notification: #f0f0f1;
-	--mbe-modal-notification-text: #1d2327;
 	--mbe-modal-accent-soft: #20384c;
 	--mbe-modal-hover-border: #8c98a4;
 	--mbe-modal-preview: #111417;
@@ -79,6 +75,7 @@
 .media-modal.uplink-mbe-frame {
 	--mbe-modal-bg: #f6f7f7;
 	--mbe-modal-surface: #fff;
+	--mbe-modal-footer: #f0f0f1;
 	--mbe-modal-border: #c3c4c7;
 	--mbe-modal-text: #1d2327;
 	--mbe-modal-muted: #50575e;
@@ -86,8 +83,6 @@
 	--mbe-modal-accent: #2271b1;
 	--mbe-modal-accent-text: #0a4b78;
 	--mbe-modal-accent-icon: #fff;
-	--mbe-modal-notification: #1d2327;
-	--mbe-modal-notification-text: #fff;
 	--mbe-modal-accent-soft: #eaf3fb;
 	--mbe-modal-danger: #b32d2e;
 	--mbe-modal-loading: rgba(246, 247, 247, 0.9);
@@ -99,6 +94,7 @@
 .media-modal.uplink-mbe-frame.uplink-mbe-theme-dark {
 	--mbe-modal-bg: #171a1d;
 	--mbe-modal-surface: #23272b;
+	--mbe-modal-footer: #292e33;
 	--mbe-modal-border: #59636e;
 	--mbe-modal-text: #f0f0f1;
 	--mbe-modal-muted: #c3c8ce;
@@ -106,8 +102,6 @@
 	--mbe-modal-accent: #72aee6;
 	--mbe-modal-accent-text: #b9dcfa;
 	--mbe-modal-accent-icon: #1d2327;
-	--mbe-modal-notification: #f0f0f1;
-	--mbe-modal-notification-text: #1d2327;
 	--mbe-modal-accent-soft: #20384c;
 	--mbe-modal-danger: #ff9a9e;
 	--mbe-modal-loading: rgba(23, 26, 29, 0.9);
@@ -155,6 +149,13 @@
 	line-height: 41px;
 }
 
+/* Instant Images still targets WordPress's browse route after an import. Keep
+ * that route available to scripts while Etch Collections remains the visible
+ * library tab. */
+.media-modal.uplink-mbe-frame.uplink-mbe-default-screen #menu-item-browse {
+	display: none !important;
+}
+
 .media-modal.uplink-mbe-frame .media-router .media-menu-item.active,
 .media-modal.uplink-mbe-frame .media-router .media-menu-item:focus,
 .media-modal.uplink-mbe-frame .media-router .media-menu-item:hover {
@@ -177,6 +178,26 @@
 .media-modal.uplink-mbe-frame .media-toolbar {
 	border-top: 1px solid var(--mbe-modal-border);
 	background-color: var(--mbe-modal-surface) !important;
+}
+
+.media-modal.uplink-mbe-frame .media-frame-toolbar,
+.media-modal.uplink-mbe-frame .media-frame-toolbar .media-toolbar {
+	border-color: var(--mbe-modal-border) !important;
+	background: var(--mbe-modal-footer) !important;
+	box-shadow: none !important;
+}
+
+.media-modal.uplink-mbe-frame .media-frame-toolbar .media-toolbar {
+	min-height: 60px;
+}
+
+.media-modal.uplink-mbe-frame .media-modal-content {
+	background: var(--mbe-modal-bg) !important;
+}
+
+.media-modal.uplink-mbe-frame .media-frame-toolbar :is(.media-button-select, .media-button-insert):disabled,
+.media-modal.uplink-mbe-frame.uplink-mbe-collections-active:not(.uplink-mbe-has-selection) .media-frame-toolbar :is(.media-button-select, .media-button-insert) {
+	display: none !important;
 }
 
 .media-modal.uplink-mbe-frame .media-modal-close {
@@ -311,14 +332,13 @@
 	.media-modal.uplink-mbe-frame.uplink-mbe-theme-auto {
 		--mbe-modal-bg: #171a1d;
 		--mbe-modal-surface: #23272b;
+		--mbe-modal-footer: #292e33;
 		--mbe-modal-border: #59636e;
 		--mbe-modal-text: #f0f0f1;
 		--mbe-modal-muted: #c3c8ce;
 		--mbe-modal-accent: #72aee6;
 		--mbe-modal-accent-text: #b9dcfa;
 		--mbe-modal-accent-icon: #1d2327;
-		--mbe-modal-notification: #f0f0f1;
-		--mbe-modal-notification-text: #1d2327;
 		--mbe-modal-accent-soft: #20384c;
 		--mbe-modal-danger: #ff9a9e;
 		--mbe-modal-loading: rgba(23, 26, 29, 0.9);
@@ -387,18 +407,22 @@
 
 .uplink-mbe-modal-filter-count {
 	position: absolute;
-	top: -7px;
-	right: -7px;
+	top: 3px;
+	right: 3px;
 	display: grid;
 	place-items: center;
-	min-width: 20px;
-	height: 20px;
-	padding: 0 5px;
+	box-sizing: border-box;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 3px;
+	border: 0;
 	border-radius: 999px;
-	background: var(--mbe-modal-notification);
-	color: var(--mbe-modal-notification-text);
-	font-size: 11px;
+	background: var(--mbe-modal-badge);
+	color: var(--mbe-modal-muted);
+	font-size: 10px;
 	font-weight: 700;
+	line-height: 1;
+	pointer-events: none;
 }
 
 .uplink-mbe-modal-filter-count[hidden],
@@ -562,7 +586,13 @@
 }
 
 .uplink-mbe-modal-content.has-inspector {
-	grid-template-columns: 230px minmax(0, 1fr) minmax(340px, 410px);
+	display: block;
+}
+
+.uplink-mbe-modal-browser.has-asset-inspector > .uplink-mbe-modal-header,
+.uplink-mbe-modal-content.has-inspector > .uplink-mbe-modal-sidebar,
+.uplink-mbe-modal-content.has-inspector > .uplink-mbe-modal-results {
+	display: none;
 }
 
 .uplink-mbe-modal-sidebar {
@@ -807,7 +837,7 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 	width: 24px;
 	height: 24px;
 	padding: 0;
-	border: 1px solid var(--mbe-modal-border);
+	border: 2px solid var(--mbe-modal-accent);
 	border-radius: 4px;
 	background: var(--mbe-modal-surface);
 	color: transparent;
@@ -842,7 +872,7 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 	width: 100%;
 	padding: 0;
 	border: 0;
-	cursor: zoom-in;
+	cursor: pointer;
 }
 
 .uplink-mbe-modal-thumb img {
@@ -985,12 +1015,41 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
+	min-height: 0;
 	border-left: 1px solid var(--mbe-modal-border);
 	background: var(--mbe-modal-bg);
 	overflow: hidden;
 }
 
 .uplink-mbe-modal-inspector[hidden] { display: none; }
+
+.uplink-mbe-modal-content.has-inspector .uplink-mbe-modal-inspector {
+	display: grid;
+	grid-template-columns: minmax(0, 1.25fr) minmax(360px, .75fr);
+	grid-template-rows: auto minmax(0, 1fr);
+	width: 100%;
+	height: 100%;
+	border-left: 0;
+}
+
+.uplink-mbe-modal-content.has-inspector .uplink-mbe-modal-inspector-header {
+	grid-column: 1 / -1;
+}
+
+.uplink-mbe-modal-content.has-inspector .uplink-mbe-modal-inspector-preview {
+	width: auto;
+	height: auto;
+	min-height: 0;
+	max-height: none;
+	margin: 28px;
+	border-radius: 0;
+}
+
+.uplink-mbe-modal-content.has-inspector .uplink-mbe-modal-inspector-body {
+	padding: 24px;
+	border-left: 1px solid var(--mbe-modal-border);
+	background: var(--mbe-modal-bg);
+}
 
 .uplink-mbe-modal-inspector-header {
 	display: grid;
@@ -1055,19 +1114,154 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 
 .uplink-mbe-modal-inspector-body {
 	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto auto;
+	flex: 1 1 auto;
+	min-height: 0;
 	gap: 12px;
 	padding: 14px;
+	overflow: hidden;
+}
+
+.uplink-mbe-modal-inspector-tabs {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	border: 1px solid var(--mbe-modal-border);
+	border-radius: 5px 5px 0 0;
+	background: var(--mbe-modal-footer);
+	overflow: hidden;
+}
+
+.uplink-mbe-modal-inspector-tabs:has(.uplink-mbe-modal-inspector-tab[data-tab="exif"][hidden]) {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.uplink-mbe-modal-inspector-tab {
+	min-height: 42px;
+	padding: 7px 10px;
+	border: 0;
+	border-bottom: 3px solid transparent;
+	background: transparent;
+	color: var(--mbe-modal-muted);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.uplink-mbe-modal-inspector-tab + .uplink-mbe-modal-inspector-tab {
+	border-left: 1px solid var(--mbe-modal-border);
+}
+
+.uplink-mbe-modal-inspector-tab:is(:hover, :focus-visible) {
+	background: var(--mbe-modal-accent-soft);
+	color: var(--mbe-modal-text);
+}
+
+.uplink-mbe-modal-inspector-tab[aria-selected="true"] {
+	border-bottom-color: var(--mbe-modal-accent);
+	background: var(--mbe-modal-surface);
+	color: var(--mbe-modal-text);
+}
+
+.uplink-mbe-modal-inspector-tab[hidden],
+.uplink-mbe-modal-inspector-panel[hidden] {
+	display: none !important;
+}
+
+.uplink-mbe-modal-inspector-panel {
+	min-height: 0;
+	padding: 13px;
+	border: 1px solid var(--mbe-modal-border);
+	border-top: 0;
+	border-radius: 0 0 5px 5px;
+	background: var(--mbe-modal-surface);
 	overflow-y: auto;
 }
 
-.uplink-mbe-modal-inspector-name { margin: 0; color: var(--mbe-modal-text); font-size: 15px; }
-.uplink-mbe-modal-inspector-meta { margin: -6px 0 4px; color: var(--mbe-modal-muted); font-size: 12px; }
+.uplink-mbe-modal-inspector-details-panel {
+	display: grid;
+	align-content: start;
+	gap: 12px;
+}
+
+.uplink-mbe-modal-inspector-metadata-panel {
+	display: grid;
+	align-content: start;
+	gap: 16px;
+}
+
+.uplink-mbe-modal-inspector-file-name {
+	display: grid;
+	gap: 4px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--mbe-modal-soft-border);
+}
+
+.uplink-mbe-modal-inspector-file-name span {
+	color: var(--mbe-modal-muted);
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+}
+
+.uplink-mbe-modal-inspector-filename {
+	color: var(--mbe-modal-text);
+	overflow-wrap: anywhere;
+}
+
+.uplink-mbe-modal-inspector-data-list {
+	display: grid;
+	gap: 10px;
+	margin: 0;
+}
+
+.uplink-mbe-modal-inspector-data-list > div {
+	display: grid;
+	grid-template-columns: minmax(90px, .8fr) minmax(0, 1.2fr);
+	gap: 12px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--mbe-modal-soft-border);
+}
+
+.uplink-mbe-modal-inspector-data-list > div:last-child {
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.uplink-mbe-modal-inspector-data-list dt {
+	color: var(--mbe-modal-muted);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: .02em;
+	text-transform: uppercase;
+}
+
+.uplink-mbe-modal-inspector-data-list dd {
+	min-width: 0;
+	margin: 0;
+	color: var(--mbe-modal-text);
+	text-align: right;
+	overflow-wrap: anywhere;
+}
+
 .uplink-mbe-modal-inspector-field { display: grid; gap: 6px; color: var(--mbe-modal-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; }
 .uplink-mbe-modal-inspector-field input,
 .uplink-mbe-modal-inspector-field textarea { box-sizing: border-box; width: 100%; max-width: none; border-color: var(--mbe-modal-border); background: var(--mbe-modal-surface); color: var(--mbe-modal-text); text-transform: none; }
 .uplink-mbe-modal-inspector-check { display: flex; align-items: center; gap: 8px; color: var(--mbe-modal-muted); font-size: 12px; }
 .uplink-mbe-modal-inspector-notice { min-height: 18px; margin: 0; color: var(--mbe-modal-accent-text); font-size: 12px; }
 .uplink-mbe-modal-inspector-notice.is-error { color: var(--mbe-modal-danger); }
+
+.uplink-mbe-modal-inspector-actions {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 10px;
+}
+
+.uplink-mbe-modal-inspector-actions .button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 42px;
+	margin: 0;
+}
 
 @media (min-width: 901px) {
 	.media-modal.uplink-mbe-frame {
@@ -1137,12 +1331,24 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 	}
 
 	.uplink-mbe-modal-content.has-inspector {
-		grid-template-columns: 1fr;
+		display: block;
 	}
 
-	.uplink-mbe-modal-content.has-inspector .uplink-mbe-modal-sidebar,
-	.uplink-mbe-modal-content.has-inspector .uplink-mbe-modal-results {
-		display: none;
+	.uplink-mbe-modal-content.has-inspector .uplink-mbe-modal-inspector {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.uplink-mbe-modal-content.has-inspector .uplink-mbe-modal-inspector-preview {
+		flex: 0 0 min(34vh, 300px);
+		width: auto;
+		height: min(34vh, 300px);
+		margin: 16px 16px 0;
+	}
+
+	.uplink-mbe-modal-content.has-inspector .uplink-mbe-modal-inspector-body {
+		padding: 16px;
+		border-left: 0;
 	}
 
 	.uplink-mbe-modal-sidebar {
@@ -1183,8 +1389,6 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 		--mbe-modal-accent: #72aee6;
 		--mbe-modal-accent-text: #b9dcfa;
 		--mbe-modal-accent-icon: #1d2327;
-		--mbe-modal-notification: #f0f0f1;
-		--mbe-modal-notification-text: #1d2327;
 		--mbe-modal-accent-soft: #20384c;
 		--mbe-modal-hover-border: #8c98a4;
 		--mbe-modal-preview: #111417;

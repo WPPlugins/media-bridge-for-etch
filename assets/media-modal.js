@@ -49,7 +49,8 @@
 
 			$modal
 				.removeClass( 'uplink-mbe-theme-light uplink-mbe-theme-dark uplink-mbe-theme-auto' )
-				.addClass( `uplink-mbe-frame uplink-mbe-theme-${ appearance }` );
+				.addClass( `uplink-mbe-frame uplink-mbe-theme-${ appearance }` )
+				.toggleClass( 'uplink-mbe-default-screen', Boolean( config.defaultMediaScreen ) );
 			return true;
 		};
 
@@ -61,6 +62,10 @@
 	async function refreshAfterUpload( frame, attachment ) {
 		const id = Number( attachment.get( 'id' ) || attachment.id );
 		if ( ! id ) {
+			return;
+		}
+		if ( 'function' === typeof frame.uplinkMbeHandleCreatedAttachment ) {
+			await frame.uplinkMbeHandleCreatedAttachment( id );
 			return;
 		}
 
@@ -106,11 +111,14 @@
 			'click .uplink-mbe-modal-collection-toggle': 'toggleCollection',
 			'click .uplink-mbe-modal-collection': 'selectCollection',
 			'click .uplink-mbe-modal-select': 'toggleAttachment',
-			'click .uplink-mbe-modal-inspect': 'inspectAttachment',
+			'click .uplink-mbe-modal-item': 'inspectAttachment',
 			'click .uplink-mbe-modal-inspector-close': 'closeInspector',
 			'click .uplink-mbe-modal-inspector-previous': 'previousInspectorItem',
 			'click .uplink-mbe-modal-inspector-next': 'nextInspectorItem',
 			'click .uplink-mbe-modal-inspector-save': 'saveInspector',
+			'click .uplink-mbe-modal-inspector-insert': 'insertInspected',
+			'click .uplink-mbe-modal-inspector-tab': 'switchInspectorTab',
+			'keydown .uplink-mbe-modal-inspector-tab': 'navigateInspectorTabs',
 			'change .uplink-mbe-modal-inspector-decorative': 'toggleDecorative',
 			'submit .uplink-mbe-modal-search': 'searchMedia',
 			'change .uplink-mbe-modal-type-filter': 'changeTypeFilter',
@@ -124,7 +132,10 @@
 			this.controller = options.controller;
 			this.selection = this.controller.state().get( 'selection' );
 			this.filter = this.controller.uplinkMbeCollectionFilter || 'all';
-			this.collection = Number( this.controller.uplinkMbeCollectionId ) || 0;
+			this.collectionId = Number( this.controller.uplinkMbeCollectionId ) || 0;
+			// Instant Images refreshes the active WordPress media view through this
+			// collection method before selecting the imported attachment.
+			this.collection = { _requery: () => this.resetAndFetch() };
 			this.controller.uplinkMbeCollectionsView = this;
 			this.search = '';
 			this.page = 1;
@@ -150,17 +161,20 @@
 			this.loading = false;
 			this.requestId = 0;
 			this.inspectedId = 0;
+			this.inspectorTab = 'details';
 
 			const library = this.controller.state().get( 'library' );
 			const type = library?.props?.get( 'type' );
 			this.mediaType = 'string' === typeof type ? type : '';
 			if ( this.selection ) {
-				this.listenTo( this.selection, 'add remove reset', this.updateSelected );
+				this.listenTo( this.selection, 'add remove', this.updateSelected );
+				this.listenTo( this.selection, 'reset', this.handleExternalSelection );
 			}
 		},
 
 		render() {
 			applyFrameTheme( this.controller );
+			this.controller.$el.closest( '.media-modal' ).addClass( 'uplink-mbe-collections-active' );
 			this.$el.empty().attr( {
 				role: 'region',
 				'aria-labelledby': 'uplink-mbe-modal-heading',
@@ -241,26 +255,50 @@
 				$( '<button type="button" class="uplink-mbe-modal-inspector-nav uplink-mbe-modal-inspector-close" />' ).attr( 'aria-label', config.strings.close ).text( '×' )
 			);
 			this.$inspectorPreview = $( '<div class="uplink-mbe-modal-inspector-preview" />' );
-			this.$inspectorMeta = $( '<p class="uplink-mbe-modal-inspector-meta" />' );
+			this.$inspectorFilename = $( '<strong class="uplink-mbe-modal-inspector-filename" />' );
 			this.$inspectorTitle = $( '<input type="text" class="uplink-mbe-modal-inspector-title" />' );
 			this.$inspectorAlt = $( '<textarea rows="3" class="uplink-mbe-modal-inspector-alt" />' );
 			this.$inspectorDecorative = $( '<input type="checkbox" class="uplink-mbe-modal-inspector-decorative" />' );
 			this.$inspectorCaption = $( '<textarea rows="3" class="uplink-mbe-modal-inspector-caption" />' );
 			this.$inspectorDescription = $( '<textarea rows="4" class="uplink-mbe-modal-inspector-description" />' );
 			this.$inspectorNotice = $( '<p class="uplink-mbe-modal-inspector-notice" aria-live="polite" />' );
+			this.$inspectorInsert = $( '<button type="button" class="button button-primary uplink-mbe-modal-inspector-insert" />' ).text( this.actionLabel() );
 			const field = ( label, control ) => $( '<label class="uplink-mbe-modal-inspector-field" />' ).append( $( '<span />' ).text( label ), control );
+			this.$inspectorTabs = $( '<div class="uplink-mbe-modal-inspector-tabs" role="tablist" />' ).attr( 'aria-label', config.strings.attachmentMetadata );
+			this.$inspectorDetailsTab = $( '<button type="button" id="uplink-mbe-modal-inspector-details-tab" class="uplink-mbe-modal-inspector-tab" role="tab" data-tab="details" aria-controls="uplink-mbe-modal-inspector-details-panel" />' ).text( config.strings.details );
+			this.$inspectorFileTab = $( '<button type="button" id="uplink-mbe-modal-inspector-file-tab" class="uplink-mbe-modal-inspector-tab" role="tab" data-tab="file" aria-controls="uplink-mbe-modal-inspector-file-panel" />' ).text( config.strings.fileInfo );
+			this.$inspectorExifTab = $( '<button type="button" id="uplink-mbe-modal-inspector-exif-tab" class="uplink-mbe-modal-inspector-tab" role="tab" data-tab="exif" aria-controls="uplink-mbe-modal-inspector-exif-panel" />' ).text( config.strings.exif );
+			this.$inspectorTabs.append( this.$inspectorDetailsTab, this.$inspectorFileTab, this.$inspectorExifTab );
+			this.$inspectorDetailsPanel = $( '<div id="uplink-mbe-modal-inspector-details-panel" class="uplink-mbe-modal-inspector-panel uplink-mbe-modal-inspector-details-panel" role="tabpanel" aria-labelledby="uplink-mbe-modal-inspector-details-tab" />' ).append(
+				$( '<div class="uplink-mbe-modal-inspector-file-name" />' ).append(
+					$( '<span />' ).text( config.strings.fileName ),
+					this.$inspectorFilename
+				),
+				field( config.strings.title, this.$inspectorTitle ),
+				field( config.strings.altText, this.$inspectorAlt ),
+				$( '<label class="uplink-mbe-modal-inspector-check" />' ).append( this.$inspectorDecorative, $( '<span />' ).text( config.strings.decorative ) ),
+				field( config.strings.caption, this.$inspectorCaption ),
+				field( config.strings.description, this.$inspectorDescription )
+			);
+			this.$inspectorFileList = $( '<dl class="uplink-mbe-modal-inspector-data-list" />' );
+			this.$inspectorFilePanel = $( '<div id="uplink-mbe-modal-inspector-file-panel" class="uplink-mbe-modal-inspector-panel uplink-mbe-modal-inspector-metadata-panel" role="tabpanel" aria-labelledby="uplink-mbe-modal-inspector-file-tab" hidden />' ).append(
+				this.$inspectorFileList
+			);
+			this.$inspectorExifList = $( '<dl class="uplink-mbe-modal-inspector-data-list" />' );
+			this.$inspectorExifPanel = $( '<div id="uplink-mbe-modal-inspector-exif-panel" class="uplink-mbe-modal-inspector-panel" role="tabpanel" aria-labelledby="uplink-mbe-modal-inspector-exif-tab" hidden />' ).append( this.$inspectorExifList );
 			this.$inspector.append(
 				this.$inspectorHeader,
 				this.$inspectorPreview,
 				$( '<div class="uplink-mbe-modal-inspector-body" />' ).append(
-					$( '<h3 class="uplink-mbe-modal-inspector-name" />' ), this.$inspectorMeta,
-					field( config.strings.title, this.$inspectorTitle ),
-					field( config.strings.altText, this.$inspectorAlt ),
-					$( '<label class="uplink-mbe-modal-inspector-check" />' ).append( this.$inspectorDecorative, $( '<span />' ).text( config.strings.decorative ) ),
-					field( config.strings.caption, this.$inspectorCaption ),
-					field( config.strings.description, this.$inspectorDescription ),
+					this.$inspectorTabs,
+					this.$inspectorDetailsPanel,
+					this.$inspectorFilePanel,
+					this.$inspectorExifPanel,
 					this.$inspectorNotice,
-					$( '<button type="button" class="button button-primary uplink-mbe-modal-inspector-save" />' ).text( config.strings.saveChanges )
+					$( '<div class="uplink-mbe-modal-inspector-actions" />' ).append(
+						$( '<button type="button" class="button uplink-mbe-modal-inspector-save" />' ).text( config.strings.saveChanges ),
+						this.$inspectorInsert
+					)
 				)
 			);
 			this.$content = $( '<div class="uplink-mbe-modal-content" />' ).append(
@@ -270,8 +308,72 @@
 			);
 
 			this.$el.append( header, this.$content );
+			this.setInspectorTab( 'details' );
+			this.updateSelected();
 			this.fetchMedia( false );
 			return this;
+		},
+
+		remove() {
+			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-collections-active uplink-mbe-has-selection' );
+			return wp.media.View.prototype.remove.apply( this, arguments );
+		},
+
+		actionLabel() {
+			const label = this.controller.$el
+				.find( '.media-frame-toolbar .media-button-select, .media-frame-toolbar .media-button-insert' )
+				.first()
+				.text()
+				.trim();
+			const isFeaturedImage = /featured image/i.test( label );
+			const isReplacingFeaturedImage = isFeaturedImage && this.selection?.length && ! this.selection.get( this.inspectedId );
+			if ( isReplacingFeaturedImage ) return config.strings.replaceFeaturedImage;
+			return label || config.strings.insertMedia;
+		},
+
+		setInspectorTab( requestedTab, moveFocus = false ) {
+			const exifAvailable = ! this.$inspectorExifTab.prop( 'hidden' );
+			const activeTab = 'file' === requestedTab || ( 'exif' === requestedTab && exifAvailable ) ? requestedTab : 'details';
+			const tabs = [
+				[ 'details', this.$inspectorDetailsTab, this.$inspectorDetailsPanel ],
+				[ 'file', this.$inspectorFileTab, this.$inspectorFilePanel ],
+				[ 'exif', this.$inspectorExifTab, this.$inspectorExifPanel ],
+			];
+
+			tabs.forEach( ( [ name, $tab, $panel ] ) => {
+				const selected = name === activeTab;
+				$tab.attr( {
+					'aria-selected': selected ? 'true' : 'false',
+					tabindex: selected ? '0' : '-1',
+				} );
+				$panel.prop( 'hidden', ! selected );
+			} );
+
+			this.inspectorTab = activeTab;
+			if ( moveFocus ) {
+				const active = tabs.find( ( [ name ] ) => name === activeTab );
+				active?.[ 1 ]?.trigger( 'focus' );
+			}
+		},
+
+		switchInspectorTab( event ) {
+			event.preventDefault();
+			this.setInspectorTab( event.currentTarget.dataset.tab, true );
+		},
+
+		navigateInspectorTabs( event ) {
+			if ( ! [ 'ArrowLeft', 'ArrowRight', 'Home', 'End' ].includes( event.key ) ) return;
+			const tabs = this.$inspectorTabs.find( '.uplink-mbe-modal-inspector-tab' ).filter( ':visible' ).toArray();
+			const current = tabs.indexOf( event.currentTarget );
+			if ( current < 0 ) return;
+
+			let next = current;
+			if ( 'Home' === event.key ) next = 0;
+			if ( 'End' === event.key ) next = tabs.length - 1;
+			if ( 'ArrowLeft' === event.key ) next = ( current - 1 + tabs.length ) % tabs.length;
+			if ( 'ArrowRight' === event.key ) next = ( current + 1 ) % tabs.length;
+			event.preventDefault();
+			this.setInspectorTab( tabs[ next ].dataset.tab, true );
 		},
 
 		async fetchMedia( append ) {
@@ -288,7 +390,7 @@
 			try {
 				const data = await request( 'uplink_mbe_native_state', {
 					filter: this.filter,
-					collection: this.collection,
+					collection: this.collectionId,
 					page: this.page,
 					search: this.search,
 					type: this.mediaType,
@@ -358,7 +460,7 @@
 		},
 
 		activeFilterCount() {
-			return [ this.mediaType, this.mimeSubtype, this.uploadedBy, this.attachmentStatus, this.uploadedFrom, this.uploadedTo, this.widthMin || this.widthMax, this.heightMin || this.heightMax, this.fileSizeMin || this.fileSizeMax, this.missingAlt, this.search ].filter( Boolean ).length;
+			return [ this.mediaType, this.mimeSubtype, this.uploadedBy, this.attachmentStatus, this.uploadedFrom, this.uploadedTo, this.widthMin || this.widthMax, this.heightMin || this.heightMax, this.fileSizeMin || this.fileSizeMax, this.missingAlt ].filter( Boolean ).length;
 		},
 
 		renderCollections() {
@@ -419,7 +521,7 @@
 		},
 
 		collectionButton( label, filter, collection, count, icon ) {
-			const active = this.filter === filter && this.collection === collection;
+			const active = this.filter === filter && this.collectionId === collection;
 			const folderIcon = 'collection' === filter && null !== icon;
 			const displayIcon = folderIcon ? ( active ? 'open-folder' : 'category' ) : icon;
 			const button = $( '<button type="button" class="uplink-mbe-modal-collection" />' )
@@ -539,33 +641,59 @@
 		showInspector( id ) {
 			const media = this.media.find( ( item ) => Number( item.id ) === Number( id ) );
 			if ( ! media ) return;
+			const opening = ! this.inspectedId;
 			this.inspectedId = Number( id );
 			const index = this.media.indexOf( media );
 			this.$inspector.removeAttr( 'hidden' );
 			this.$content.addClass( 'has-inspector' );
+			this.$el.addClass( 'has-asset-inspector' );
 			this.$inspectorPreview.empty().append(
 				media.isImage || media.hasPreview
 					? $( '<img />' ).attr( { src: media.isImage ? ( media.url || media.thumbnail ) : media.thumbnail, alt: media.alt || '' } )
 					: filePlaceholder( media )
 			);
-			this.$inspector.find( '.uplink-mbe-modal-inspector-name' ).text( media.filename || media.title );
-			this.$inspectorMeta.text( [ media.dimensions, media.fileSize, media.author ].filter( ( value ) => value && '—' !== value ).join( ' · ' ) );
+			this.$inspectorFilename.text( media.filename || media.title );
 			this.$inspectorTitle.val( media.title || '' );
 			this.$inspectorAlt.val( media.alt || '' );
 			this.$inspectorDecorative.prop( 'checked', Boolean( media.decorative ) );
 			this.$inspectorAlt.prop( 'disabled', Boolean( media.decorative ) );
 			this.$inspectorCaption.val( media.caption || '' );
 			this.$inspectorDescription.val( media.description || '' );
-			this.$inspectorNotice.text( '' );
+			const row = ( label, value ) => $( '<div />' ).append(
+				$( '<dt />' ).text( label ),
+				$( '<dd />' ).text( value || '—' )
+			);
+			const collectionNames = ( media.collections || [] )
+				.map( ( collectionId ) => this.collections.find( ( collection ) => Number( collection.id ) === Number( collectionId ) )?.name )
+				.filter( Boolean );
+			this.$inspectorFileList.empty().append(
+				row( config.strings.fileName, media.filename ),
+				row( config.strings.filePath, media.filePath ),
+				row( config.strings.fileType, media.mime || media.fileType ),
+				row( config.strings.dimensions, media.dimensions ),
+				row( config.strings.fileSize, media.fileSize ),
+				row( config.strings.uploadedBy, media.author ),
+				row( config.strings.uploaded, media.date ),
+				row( config.strings.collections, collectionNames.join( ', ' ) || config.strings.uncategorized ),
+				row( config.strings.attachmentId, media.id )
+			);
+			const exif = Array.isArray( media.exif ) ? media.exif : [];
+			this.$inspectorExifList.empty();
+			exif.forEach( ( item ) => this.$inspectorExifList.append( row( item.label, item.value ) ) );
+			this.$inspectorExifTab.prop( 'hidden', ! exif.length );
+			this.$inspectorNotice.text( '' ).removeClass( 'is-error' );
+			this.$inspectorInsert.text( this.actionLabel() );
 			this.$inspectorHeader.find( '.uplink-mbe-modal-inspector-position' ).text( `${ index + 1 } of ${ this.media.length }` );
 			this.$inspectorHeader.find( '.uplink-mbe-modal-inspector-previous' ).prop( 'disabled', index <= 0 );
 			this.$inspectorHeader.find( '.uplink-mbe-modal-inspector-next' ).prop( 'disabled', index >= this.media.length - 1 );
+			this.setInspectorTab( opening ? 'details' : this.inspectorTab );
 		},
 
 		closeInspector() {
 			this.inspectedId = 0;
 			this.$inspector.attr( 'hidden', 'hidden' );
 			this.$content.removeClass( 'has-inspector' );
+			this.$el.removeClass( 'has-asset-inspector' );
 		},
 
 		previousInspectorItem() {
@@ -605,11 +733,43 @@
 			}
 		},
 
+		insertInspected( event ) {
+			event.preventDefault();
+			if ( ! this.inspectedId || ! this.selection ) return;
+
+			const attachment = wp.media.attachment( this.inspectedId );
+			const insert = () => {
+				this.selection.reset( [ attachment ] );
+				this.updateSelected();
+
+				const $insertButton = this.controller.$el
+					.find( '.media-frame-toolbar .media-button-select, .media-frame-toolbar .media-button-insert' )
+					.filter( ':visible' )
+					.first();
+				if ( $insertButton.length ) {
+					$insertButton.trigger( 'click' );
+					return;
+				}
+
+				this.controller.close();
+				this.controller.state().trigger( 'select' );
+				this.controller.reset();
+			};
+
+			if ( attachment.get( 'url' ) ) {
+				insert();
+			} else {
+				attachment.fetch().done( insert ).fail( () => {
+					this.$inspectorNotice.text( config.strings.error ).addClass( 'is-error' );
+				} );
+			}
+		},
+
 		selectCollection( event ) {
 			this.filter = event.currentTarget.dataset.filter;
-			this.collection = Number( event.currentTarget.dataset.collection ) || 0;
+			this.collectionId = Number( event.currentTarget.dataset.collection ) || 0;
 			this.controller.uplinkMbeCollectionFilter = this.filter;
-			this.controller.uplinkMbeCollectionId = this.collection;
+			this.controller.uplinkMbeCollectionId = this.collectionId;
 			this.page = 1;
 			this.media = [];
 			this.fetchMedia( false );
@@ -660,8 +820,6 @@
 			this.fileSizeMin = '';
 			this.fileSizeMax = '';
 			this.missingAlt = false;
-			this.search = '';
-			this.$( '#uplink-mbe-modal-search-input' ).val( '' );
 			this.resetAndFetch();
 		},
 
@@ -683,6 +841,8 @@
 		},
 
 		toggleAttachment( event ) {
+			event.preventDefault();
+			event.stopPropagation();
 			const id = Number( event.currentTarget.dataset.id );
 			const attachment = wp.media.attachment( id );
 			const update = () => {
@@ -701,13 +861,64 @@
 		},
 
 		updateSelected() {
-			if ( ! this.$grid ) {
-				return;
-			}
+			this.controller.$el.closest( '.media-modal' ).toggleClass( 'uplink-mbe-has-selection', Boolean( this.selection?.length ) );
+			if ( this.$inspectorInsert && this.inspectedId ) this.$inspectorInsert.text( this.actionLabel() );
+			if ( ! this.$grid ) return;
 			this.$grid.find( '.uplink-mbe-modal-item' ).each( ( index, element ) => {
 				const selected = Boolean( this.selection?.get( Number( element.dataset.id ) ) );
 				$( element ).toggleClass( 'is-selected', selected ).find( '.uplink-mbe-modal-select' ).attr( 'aria-pressed', selected ? 'true' : 'false' );
 			} );
+		},
+
+		handleExternalSelection() {
+			this.updateSelected();
+			const attachment = this.selection?.first();
+			const id = Number( attachment?.get( 'id' ) || attachment?.id );
+			if ( ! id ) return;
+
+			if ( 'function' === typeof this.controller.uplinkMbeHandleCreatedAttachment ) {
+				this.controller.uplinkMbeHandleCreatedAttachment( id );
+				return;
+			}
+
+			this.revealExternalAttachment( id );
+		},
+
+		async revealExternalAttachment( id ) {
+			this.filter = 'all';
+			this.collectionId = 0;
+			this.controller.uplinkMbeCollectionFilter = 'all';
+			this.controller.uplinkMbeCollectionId = 0;
+			this.search = '';
+			this.mediaType = '';
+			this.mimeSubtype = '';
+			this.uploadedBy = '';
+			this.attachmentStatus = '';
+			this.uploadedFrom = '';
+			this.uploadedTo = '';
+			this.widthMin = '';
+			this.widthMax = '';
+			this.heightMin = '';
+			this.heightMax = '';
+			this.fileSizeMin = '';
+			this.fileSizeMax = '';
+			this.missingAlt = false;
+			this.page = 1;
+			this.media = [];
+			this.$( '#uplink-mbe-modal-search-input' ).val( '' );
+
+			await this.fetchMedia( false );
+			if ( ! this.media.some( ( item ) => Number( item.id ) === id ) ) {
+				try {
+					const media = await request( 'uplink_mbe_get_attachment', { attachment_id: id } );
+					this.media.unshift( media );
+					this.renderMedia();
+				} catch ( error ) {
+					this.$grid.prepend( $( '<p class="uplink-mbe-modal-message is-error" />' ).text( error.message ) );
+					return;
+				}
+			}
+			this.showInspector( id );
 		},
 	} );
 
@@ -741,7 +952,6 @@
 			} );
 
 			if ( config.defaultMediaScreen ) {
-				routerView.unset( 'browse' );
 				if ( 'upload' !== this.content.mode() && 'uplink-mbe-collections' !== this.content.mode() ) {
 					this.content.mode( 'uplink-mbe-collections' );
 				}

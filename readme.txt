@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.0.5
+Stable tag: 2.0.6
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -156,6 +156,10 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 
 == Upgrade Notice ==
 
+= 2.0.6 =
+
+Improves attachment selection and editing with a clearer tabbed inspector and stable modal controls.
+
 = 2.0.5 =
 
 Keeps the media selector stable while switching tabs and separates primary title text from selected-state accent text.
@@ -193,6 +197,18 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.0.6 =
+
+* Adds a context-aware attachment-details action for selecting, inserting, setting, or replacing an image based on **user feedback**.
+* Makes the full media card open attachment details while keeping its checkbox dedicated to selection.
+* Organizes attachment inspectors into Main, Metadata, and contextual EXIF tabs, with editable descriptive fields grouped under Main.
+* Uses the manager's full-screen two-pane attachment editor in the media inserter, replacing Delete with the current Insert, Set featured image, or Replace featured image action.
+* Standardizes manager and inserter metadata as matching label-and-value rows and removes the incomplete Usage indicator.
+* Unifies filter badges, active-filter counting, Clear all behavior, and attachment tabs between the manager and inserter; search remains independent from filters.
+* Returns manager uploads and Instant Images imports to the newly created attachment instead of leaving the user in a selection screen.
+* Keeps inspector tabs and action buttons fixed while the active tab content scrolls.
+* Keeps the themed media-selector footer visible while hiding only its unavailable action button.
 
 = 2.0.5 =
 

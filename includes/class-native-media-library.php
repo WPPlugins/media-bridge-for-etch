@@ -30,7 +30,6 @@ final class Native_Media_Library {
 		add_action( 'wp_ajax_uplink_mbe_assign_media', array( $this, 'ajax_assign_media' ) );
 		add_action( 'wp_ajax_uplink_mbe_get_attachment', array( $this, 'ajax_get_attachment' ) );
 		add_action( 'wp_ajax_uplink_mbe_update_attachment', array( $this, 'ajax_update_attachment' ) );
-		add_action( 'wp_ajax_uplink_mbe_attachment_usage', array( $this, 'ajax_attachment_usage' ) );
 		add_action( 'wp_ajax_uplink_mbe_media_health', array( $this, 'ajax_media_health' ) );
 		add_action( 'wp_ajax_uplink_mbe_save_appearance', array( $this, 'ajax_save_appearance' ) );
 		add_action( 'wp_ajax_uplink_mbe_delete_media', array( $this, 'ajax_delete_media' ) );
@@ -67,6 +66,17 @@ final class Native_Media_Library {
 					'altTextPresent' => __( 'Alt text provided', 'media-bridge-for-etch' ),
 					'exifAvailable' => __( 'EXIF data available', 'media-bridge-for-etch' ),
 					'attachmentDetails' => __( 'Attachment details', 'media-bridge-for-etch' ),
+					'attachmentMetadata' => __( 'Attachment information', 'media-bridge-for-etch' ),
+					'details'        => __( 'Main', 'media-bridge-for-etch' ),
+					'fileInfo'       => __( 'Metadata', 'media-bridge-for-etch' ),
+					'exif'           => __( 'EXIF', 'media-bridge-for-etch' ),
+					'fileName'       => __( 'File name', 'media-bridge-for-etch' ),
+					'filePath'       => __( 'File path', 'media-bridge-for-etch' ),
+					'fileType'       => __( 'File type', 'media-bridge-for-etch' ),
+					'dimensions'     => __( 'Dimensions', 'media-bridge-for-etch' ),
+					'fileSize'       => __( 'File size', 'media-bridge-for-etch' ),
+					'uploaded'       => __( 'Uploaded', 'media-bridge-for-etch' ),
+					'attachmentId'   => __( 'Attachment ID', 'media-bridge-for-etch' ),
 					'close'          => __( 'Close', 'media-bridge-for-etch' ),
 					'previousAttachment' => __( 'Previous attachment', 'media-bridge-for-etch' ),
 					'nextAttachment' => __( 'Next attachment', 'media-bridge-for-etch' ),
@@ -76,6 +86,8 @@ final class Native_Media_Library {
 					'caption'        => __( 'Caption', 'media-bridge-for-etch' ),
 					'description'    => __( 'Description', 'media-bridge-for-etch' ),
 					'saveChanges'    => __( 'Save changes', 'media-bridge-for-etch' ),
+					'insertMedia'    => __( 'Insert', 'media-bridge-for-etch' ),
+					'replaceFeaturedImage' => __( 'Replace featured image', 'media-bridge-for-etch' ),
 					'saved'          => __( 'Attachment saved.', 'media-bridge-for-etch' ),
 					'empty'          => __( 'No media found in this collection.', 'media-bridge-for-etch' ),
 					/* translators: %s is the administrator-defined media manager label. */
@@ -243,10 +255,6 @@ final class Native_Media_Library {
 					'searchResult'         => __( '%1$d media item found for “%2$s”.', 'media-bridge-for-etch' ),
 					/* translators: 1: number of matching media items, 2: search text. */
 					'searchResults'        => __( '%1$d media items found for “%2$s”.', 'media-bridge-for-etch' ),
-					'checkingUsage'        => __( 'Checking usage…', 'media-bridge-for-etch' ),
-					'used'                 => __( 'Used', 'media-bridge-for-etch' ),
-					'notUsed'              => __( 'Not found in published content', 'media-bridge-for-etch' ),
-					'usageUnknown'         => __( 'Usage could not be determined', 'media-bridge-for-etch' ),
 					'newCollection'        => __( 'New collection', 'media-bridge-for-etch' ),
 					'newSubcollection'     => __( 'New sub-collection', 'media-bridge-for-etch' ),
 					'nextAttachment'       => __( 'Next attachment', 'media-bridge-for-etch' ),
@@ -498,33 +506,34 @@ final class Native_Media_Library {
 							<h2 id="uplink-mbe-attachment-title"></h2>
 							<p class="uplink-mbe-attachment-position" id="uplink-mbe-attachment-position" aria-live="polite"></p>
 							<div class="uplink-mbe-attachment-notice" id="uplink-mbe-attachment-notice" role="status" aria-live="polite" aria-atomic="true" hidden><p></p></div>
-							<div class="uplink-mbe-attachment-section">
-								<strong><?php esc_html_e( 'File', 'media-bridge-for-etch' ); ?></strong>
-								<div class="uplink-mbe-attachment-path-row"><code id="uplink-mbe-attachment-path"></code><button type="button" class="button-link dashicons dashicons-admin-page" id="uplink-mbe-attachment-copy" aria-label="<?php esc_attr_e( 'Copy file path', 'media-bridge-for-etch' ); ?>"></button></div>
-								<div class="uplink-mbe-attachment-file-badges"><span id="uplink-mbe-attachment-type"></span><span id="uplink-mbe-attachment-size"></span><span id="uplink-mbe-attachment-id"></span></div>
-							</div>
-							<div class="uplink-mbe-attachment-section uplink-mbe-attachment-fields">
-								<label for="uplink-mbe-attachment-title-input"><?php esc_html_e( 'Title', 'media-bridge-for-etch' ); ?></label>
-								<input type="text" id="uplink-mbe-attachment-title-input">
-								<label for="uplink-mbe-attachment-alt"><?php esc_html_e( 'Alt text', 'media-bridge-for-etch' ); ?></label>
-								<textarea id="uplink-mbe-attachment-alt" rows="3"></textarea>
-								<label class="uplink-mbe-decorative-toggle"><input type="checkbox" id="uplink-mbe-attachment-decorative"> <?php esc_html_e( 'Decorative image', 'media-bridge-for-etch' ); ?></label>
-								<label for="uplink-mbe-attachment-caption"><?php esc_html_e( 'Caption', 'media-bridge-for-etch' ); ?></label>
-								<textarea id="uplink-mbe-attachment-caption" rows="3"></textarea>
-								<label for="uplink-mbe-attachment-description"><?php esc_html_e( 'Description', 'media-bridge-for-etch' ); ?></label>
-								<textarea id="uplink-mbe-attachment-description" rows="4"></textarea>
-							</div>
 							<div class="uplink-mbe-attachment-metadata">
 								<div class="uplink-mbe-attachment-metadata-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Attachment metadata', 'media-bridge-for-etch' ); ?>">
-									<button type="button" id="uplink-mbe-attachment-file-tab" role="tab" aria-selected="true" aria-controls="uplink-mbe-attachment-file-panel"><?php esc_html_e( 'File Info', 'media-bridge-for-etch' ); ?></button>
+									<button type="button" id="uplink-mbe-attachment-main-tab" role="tab" aria-selected="true" aria-controls="uplink-mbe-attachment-main-panel"><?php esc_html_e( 'Main', 'media-bridge-for-etch' ); ?></button>
+									<button type="button" id="uplink-mbe-attachment-file-tab" role="tab" aria-selected="false" aria-controls="uplink-mbe-attachment-file-panel" tabindex="-1"><?php esc_html_e( 'Metadata', 'media-bridge-for-etch' ); ?></button>
 									<button type="button" id="uplink-mbe-attachment-exif-tab" role="tab" aria-selected="false" aria-controls="uplink-mbe-attachment-exif" tabindex="-1" hidden><?php esc_html_e( 'EXIF', 'media-bridge-for-etch' ); ?></button>
 								</div>
-								<div id="uplink-mbe-attachment-file-panel" class="uplink-mbe-attachment-metadata-panel" role="tabpanel" aria-labelledby="uplink-mbe-attachment-file-tab">
-									<dl class="uplink-mbe-attachment-meta">
+								<div id="uplink-mbe-attachment-main-panel" class="uplink-mbe-attachment-metadata-panel uplink-mbe-attachment-section uplink-mbe-attachment-fields" role="tabpanel" aria-labelledby="uplink-mbe-attachment-main-tab">
+									<label for="uplink-mbe-attachment-title-input"><?php esc_html_e( 'Title', 'media-bridge-for-etch' ); ?></label>
+									<input type="text" id="uplink-mbe-attachment-title-input">
+									<label for="uplink-mbe-attachment-alt"><?php esc_html_e( 'Alt text', 'media-bridge-for-etch' ); ?></label>
+									<textarea id="uplink-mbe-attachment-alt" rows="3"></textarea>
+									<label class="uplink-mbe-decorative-toggle"><input type="checkbox" id="uplink-mbe-attachment-decorative"> <?php esc_html_e( 'Decorative image', 'media-bridge-for-etch' ); ?></label>
+									<label for="uplink-mbe-attachment-caption"><?php esc_html_e( 'Caption', 'media-bridge-for-etch' ); ?></label>
+									<textarea id="uplink-mbe-attachment-caption" rows="3"></textarea>
+									<label for="uplink-mbe-attachment-description"><?php esc_html_e( 'Description', 'media-bridge-for-etch' ); ?></label>
+									<textarea id="uplink-mbe-attachment-description" rows="4"></textarea>
+								</div>
+								<div id="uplink-mbe-attachment-file-panel" class="uplink-mbe-attachment-metadata-panel uplink-mbe-attachment-section uplink-mbe-attachment-fields" role="tabpanel" aria-labelledby="uplink-mbe-attachment-file-tab" hidden>
+									<dl class="uplink-mbe-attachment-data-list">
+										<div><dt><?php esc_html_e( 'File name', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-filename"></dd></div>
+										<div><dt><?php esc_html_e( 'File path', 'media-bridge-for-etch' ); ?></dt><dd class="uplink-mbe-attachment-path-row"><code id="uplink-mbe-attachment-path"></code><button type="button" class="button-link dashicons dashicons-admin-page" id="uplink-mbe-attachment-copy" aria-label="<?php esc_attr_e( 'Copy file path', 'media-bridge-for-etch' ); ?>"></button></dd></div>
+										<div><dt><?php esc_html_e( 'File type', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-type"></dd></div>
+										<div><dt><?php esc_html_e( 'Dimensions', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-dimensions"></dd></div>
+										<div><dt><?php esc_html_e( 'File size', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-size"></dd></div>
+										<div><dt><?php esc_html_e( 'Uploaded by', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-author"></dd></div>
 										<div><dt><?php esc_html_e( 'Uploaded', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-date"></dd></div>
-										<div><dt><?php esc_html_e( 'Sizes', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-attachment-dimension" id="uplink-mbe-attachment-dimensions"></span></dd></div>
 										<div><dt><?php esc_html_e( 'Collections', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-collections"></dd></div>
-										<div><dt><?php esc_html_e( 'Usage', 'media-bridge-for-etch' ); ?></dt><dd><span class="uplink-mbe-usage-status" id="uplink-mbe-attachment-usage" role="status" aria-live="polite"></span></dd></div>
+										<div><dt><?php esc_html_e( 'Attachment ID', 'media-bridge-for-etch' ); ?></dt><dd id="uplink-mbe-attachment-id"></dd></div>
 									</dl>
 								</div>
 								<div class="uplink-mbe-attachment-metadata-panel uplink-mbe-attachment-exif" id="uplink-mbe-attachment-exif" role="tabpanel" aria-labelledby="uplink-mbe-attachment-exif-tab" hidden><dl></dl></div>
@@ -679,8 +688,6 @@ final class Native_Media_Library {
 				'accent'         => __( 'Accent', 'media-bridge-for-etch' ),
 				'accent_text'    => __( 'Accent text', 'media-bridge-for-etch' ),
 				'accent_icon'    => __( 'Icon on accent', 'media-bridge-for-etch' ),
-				'notification'   => __( 'Notification background', 'media-bridge-for-etch' ),
-				'notification_text' => __( 'Notification text', 'media-bridge-for-etch' ),
 				'accent_soft'    => __( 'Soft accent', 'media-bridge-for-etch' ),
 				'accent_hover'   => __( 'Accent hover', 'media-bridge-for-etch' ),
 			),
@@ -1300,18 +1307,6 @@ final class Native_Media_Library {
 			wp_send_json_error( array( 'message' => $updated->get_error_message() ), 400 );
 		}
 		wp_send_json_success( $this->attachment_data( $attachment_id ) );
-	}
-
-	public function ajax_attachment_usage(): void {
-		$this->verify_request( false, false );
-
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce and capability checks are centralized in verify_request().
-		$attachment_id = absint( $_POST['attachment_id'] ?? 0 );
-		if ( 'attachment' !== get_post_type( $attachment_id ) ) {
-			wp_send_json_error( array( 'message' => __( 'The attachment no longer exists.', 'media-bridge-for-etch' ) ), 404 );
-		}
-
-		wp_send_json_success( array( 'used' => $this->attachment_is_used( $attachment_id ) ) );
 	}
 
 	public function ajax_media_health(): void {
@@ -1963,7 +1958,7 @@ final class Native_Media_Library {
 			'background' => 'background', 'surface' => 'surface', 'surface_muted' => 'surface-muted', 'text' => 'text',
 			'muted' => 'muted', 'border' => 'border', 'soft_border' => 'soft-border', 'control' => 'control',
 			'control_border' => 'control-border', 'preview' => 'preview', 'badge' => 'badge', 'accent' => 'accent',
-			'accent_text' => 'accent-text', 'accent_icon' => 'accent-icon', 'notification' => 'notification', 'notification_text' => 'notification-text', 'accent_soft' => 'accent-soft', 'accent_hover' => 'accent-hover', 'alt' => 'alt',
+			'accent_text' => 'accent-text', 'accent_icon' => 'accent-icon', 'accent_soft' => 'accent-soft', 'accent_hover' => 'accent-hover', 'alt' => 'alt',
 			'alt_text' => 'alt-text', 'guide' => 'guide', 'guide_border' => 'guide-border', 'guide_text' => 'guide-text',
 			'drop_bg' => 'drop-bg', 'drop_border' => 'drop-border', 'drop_text' => 'drop-text', 'danger' => 'danger',
 			'danger_solid' => 'danger-solid', 'danger_icon' => 'danger-icon', 'scrollbar_track' => 'scrollbar-track', 'scrollbar_thumb' => 'scrollbar-thumb',
@@ -1972,7 +1967,7 @@ final class Native_Media_Library {
 		$modal_map = array(
 			'background' => 'bg', 'surface' => 'surface', 'surface_muted' => 'footer', 'text' => 'text', 'muted' => 'muted',
 			'border' => 'border', 'soft_border' => 'soft-border', 'control' => 'control', 'control_border' => 'hover-border',
-			'preview' => 'preview', 'badge' => 'badge', 'accent' => 'accent', 'accent_text' => 'accent-text', 'accent_icon' => 'accent-icon', 'notification' => 'notification', 'notification_text' => 'notification-text',
+			'preview' => 'preview', 'badge' => 'badge', 'accent' => 'accent', 'accent_text' => 'accent-text', 'accent_icon' => 'accent-icon',
 			'accent_soft' => 'accent-soft', 'accent_hover' => 'accent-hover', 'alt' => 'alt', 'alt_text' => 'alt-text',
 			'guide' => 'guide', 'guide_border' => 'guide-border', 'guide_text' => 'guide-text', 'drop_bg' => 'drop-bg',
 			'drop_border' => 'drop-border', 'drop_text' => 'drop-text', 'danger' => 'danger', 'danger_solid' => 'danger-solid', 'danger_icon' => 'danger-icon',

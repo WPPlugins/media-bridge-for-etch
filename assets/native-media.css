@@ -117,19 +117,22 @@ body.media_page_etch-collections #wpcontent {
 
 .uplink-mbe-library-toolbar .uplink-mbe-library-drawer-summary {
 	position: absolute;
-	top: -7px;
-	right: -7px;
+	top: 3px;
+	right: 3px;
 	display: grid;
 	place-items: center;
 	box-sizing: border-box;
-	min-width: 20px;
-	height: 20px;
-	padding: 0 5px;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 3px;
+	border: 0;
 	border-radius: 999px;
-	background: var(--mbe-notification);
-	color: var(--mbe-notification-text);
-	font-size: 11px;
+	background: var(--mbe-badge);
+	color: var(--mbe-muted);
+	font-size: 10px;
 	font-weight: 700;
+	line-height: 1;
+	pointer-events: none;
 }
 
 .uplink-mbe-library-drawer-summary[hidden] {
@@ -628,8 +631,6 @@ body.media_page_etch-collections #wpfooter {
 	--mbe-accent: #2271b1;
 	--mbe-accent-text: #0a4b78;
 	--mbe-accent-icon: #fff;
-	--mbe-notification: #1d2327;
-	--mbe-notification-text: #fff;
 	--mbe-accent-soft: #eaf3fb;
 	--mbe-text: #1d2327;
 	--mbe-surface-muted: #f6f7f7;
@@ -705,8 +706,6 @@ body.media_page_etch-collections #wpfooter {
 	--mbe-accent: #72aee6;
 	--mbe-accent-text: #b9dcfa;
 	--mbe-accent-icon: #1d2327;
-	--mbe-notification: #f0f0f1;
-	--mbe-notification-text: #1d2327;
 	--mbe-accent-soft: #20384c;
 	--mbe-text: #f0f0f1;
 	--mbe-surface-muted: #1b1f23;
@@ -2574,28 +2573,6 @@ body.media_page_etch-collections #wpfooter {
 	font-size: 12px;
 }
 
-.uplink-mbe-usage-status {
-	display: inline-flex;
-	align-items: center;
-	min-height: 24px;
-	padding: 3px 9px;
-	border-radius: 999px;
-	background: var(--mbe-badge);
-	color: var(--mbe-muted);
-	font-size: 12px;
-	font-weight: 600;
-}
-
-.uplink-mbe-usage-status.is-used {
-	background: var(--mbe-alt);
-	color: var(--mbe-alt-text);
-}
-
-.uplink-mbe-usage-status.is-unused,
-.uplink-mbe-usage-status.is-unknown {
-	border: 1px solid var(--mbe-border);
-}
-
 #uplink-mbe-attachment-alt {
 	width: 100%;
 	max-width: none;
@@ -2608,37 +2585,93 @@ body.media_page_etch-collections #wpfooter {
 	margin: 0;
 }
 
+.uplink-mbe-attachment-data-list {
+	display: grid;
+	gap: 0;
+	margin: 0;
+}
+
+.uplink-mbe-attachment-data-list > div {
+	display: grid;
+	grid-template-columns: minmax(90px, .8fr) minmax(0, 1.2fr);
+	gap: 12px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--mbe-soft-border);
+}
+
+.uplink-mbe-attachment-data-list > div:first-child {
+	padding-top: 0;
+}
+
+.uplink-mbe-attachment-data-list > div:last-child {
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.uplink-mbe-attachment-data-list dt {
+	color: var(--mbe-muted);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: .02em;
+	text-transform: uppercase;
+}
+
+.uplink-mbe-attachment-data-list dd {
+	min-width: 0;
+	margin: 0;
+	color: var(--mbe-text);
+	text-align: right;
+	overflow-wrap: anywhere;
+}
+
+.uplink-mbe-attachment-data-list .uplink-mbe-attachment-path-row {
+	justify-content: flex-end;
+}
+
+.uplink-mbe-attachment-data-list .uplink-mbe-attachment-path-row code {
+	color: var(--mbe-text);
+	text-align: right;
+}
+
 .uplink-mbe-attachment-metadata {
 	margin-top: 4px;
 }
 
 .uplink-mbe-attachment-metadata-tabs {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	border: 1px solid var(--mbe-control-border);
-	border-radius: 6px 6px 0 0;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	border: 1px solid var(--mbe-border);
+	border-radius: 5px 5px 0 0;
+	background: var(--mbe-surface-muted);
 	overflow: hidden;
 }
 
 .uplink-mbe-attachment-metadata-tabs:has(#uplink-mbe-attachment-exif-tab[hidden]) {
-	grid-template-columns: 1fr;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .uplink-mbe-attachment-metadata-tabs button {
 	min-height: 42px;
-	padding: 8px 12px;
+	padding: 7px 10px;
 	border: 0;
+	border-bottom: 3px solid transparent;
 	background: transparent;
 	color: var(--mbe-muted);
-	font-weight: 700;
+	font-weight: 600;
 	cursor: pointer;
 }
 
 .uplink-mbe-attachment-metadata-tabs button + button {
-	border-left: 1px solid var(--mbe-control-border);
+	border-left: 1px solid var(--mbe-border);
+}
+
+.uplink-mbe-attachment-metadata-tabs button:is(:hover, :focus-visible) {
+	background: var(--mbe-accent-soft);
+	color: var(--mbe-text);
 }
 
 .uplink-mbe-attachment-metadata-tabs button[aria-selected="true"] {
+	border-bottom-color: var(--mbe-accent);
 	background: var(--mbe-surface);
 	color: var(--mbe-text);
 }
@@ -2649,11 +2682,15 @@ body.media_page_etch-collections #wpfooter {
 }
 
 .uplink-mbe-attachment-metadata-panel {
-	padding: 18px;
-	border: 1px solid var(--mbe-control-border);
+	padding: 13px;
+	border: 1px solid var(--mbe-border);
 	border-top: 0;
-	border-radius: 0 0 6px 6px;
+	border-radius: 0 0 5px 5px;
 	background: var(--mbe-surface);
+}
+
+.uplink-mbe-attachment-metadata-panel.uplink-mbe-attachment-section {
+	margin-bottom: 0;
 }
 
 .uplink-mbe-attachment-meta div {
@@ -2674,10 +2711,17 @@ body.media_page_etch-collections #wpfooter {
 
 .uplink-mbe-attachment-actions {
 	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 8px;
 	padding-top: 16px;
 	margin-top: 18px;
 	border-top: 1px solid var(--mbe-border);
+}
+
+@media (max-width: 460px) {
+	.uplink-mbe-attachment-actions {
+		grid-template-columns: 1fr;
+	}
 }
 
 .uplink-mbe-attachment-actions .button {
@@ -2956,8 +3000,6 @@ body.uplink-mbe-modal-open {
 		--mbe-muted: #b2b8bf;
 		--mbe-accent: #72aee6;
 		--mbe-accent-icon: #1d2327;
-		--mbe-notification: #f0f0f1;
-		--mbe-notification-text: #1d2327;
 		--mbe-accent-soft: #20384c;
 		--mbe-text: #f0f0f1;
 		--mbe-surface-muted: #1b1f23;
@@ -3256,11 +3298,32 @@ body.uplink-mbe-modal-open {
 }
 
 .uplink-mbe-attachment-inspector .uplink-mbe-attachment-info {
+	display: flex;
+	flex-direction: column;
 	align-self: stretch;
 	flex: 1 1 auto;
+	min-height: 0;
 	max-height: none;
 	padding: 16px;
 	background: var(--mbe-surface-muted);
+	overflow: hidden;
+}
+
+.uplink-mbe-attachment-inspector .uplink-mbe-attachment-metadata {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.uplink-mbe-attachment-inspector .uplink-mbe-attachment-metadata-tabs,
+.uplink-mbe-attachment-inspector .uplink-mbe-attachment-actions {
+	flex: 0 0 auto;
+}
+
+.uplink-mbe-attachment-inspector .uplink-mbe-attachment-metadata-panel {
+	flex: 1 1 auto;
+	min-height: 0;
 	overflow-y: auto;
 }
 
@@ -3277,6 +3340,21 @@ body.uplink-mbe-modal-open {
 	border-color: var(--mbe-control-border);
 	background: var(--mbe-control);
 	color: var(--mbe-text);
+}
+
+.uplink-mbe-attachment-fields {
+	align-content: start;
+	gap: 12px;
+}
+
+.uplink-mbe-attachment-fields > label:not(.uplink-mbe-decorative-toggle),
+.uplink-mbe-attachment-fields > strong,
+.uplink-mbe-attachment-meta dt {
+	color: var(--mbe-muted);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: .02em;
+	text-transform: uppercase;
 }
 
 .uplink-mbe-decorative-toggle {
@@ -3328,7 +3406,7 @@ body.uplink-mbe-modal-open {
 .uplink-mbe-attachment-inspector.is-expanded .uplink-mbe-attachment-info {
 	min-height: 0;
 	padding: 24px;
-	overflow-y: auto;
+	overflow: hidden;
 }
 
 @media (max-width: 900px) {
