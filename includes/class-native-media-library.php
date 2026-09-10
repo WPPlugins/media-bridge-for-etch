@@ -300,6 +300,10 @@ final class Native_Media_Library {
 					'appearanceExported'    => __( 'Appearance exported.', 'media-bridge-for-etch' ),
 					'appearanceImported'    => __( 'Appearance imported for preview. Save to apply it.', 'media-bridge-for-etch' ),
 					'appearanceImportError' => __( 'That file is not a valid Media Bridge appearance export.', 'media-bridge-for-etch' ),
+					/* translators: %s: Contrast ratio, for example 4.50:1. */
+					'contrastPasses'        => __( 'Passes WCAG AA contrast at %s.', 'media-bridge-for-etch' ),
+					/* translators: %s: Contrast ratio, for example 3.25:1. */
+					'contrastFails'         => __( 'Fails WCAG AA contrast at %s.', 'media-bridge-for-etch' ),
 				),
 			)
 		);
@@ -314,7 +318,8 @@ final class Native_Media_Library {
 		$appearance      = Plugin::settings()['appearance'];
 		$gallery_enabled = ! empty( Plugin::settings()['collection_gallery'] );
 		$manager_label = $this->manager_label();
-		$palette_fields = $this->palette_fields();
+		$palette_fields  = $this->palette_fields();
+		$contrast_fields = $this->palette_contrast_fields();
 		$palette_settings = Plugin::settings();
 		/* translators: %s is the administrator-defined media manager label. */
 		$about_label = sprintf( __( 'About %s', 'media-bridge-for-etch' ), $manager_label );
@@ -368,7 +373,7 @@ final class Native_Media_Library {
 							<?php foreach ( $palette_fields as $group_label => $fields ) : ?>
 							<fieldset class="uplink-mbe-palette-group"><legend><?php echo esc_html( $group_label ); ?></legend>
 								<?php foreach ( $fields as $name => $label ) : $key = $mode . '_' . $name; ?>
-								<label class="uplink-mbe-color-control" for="uplink-mbe-color-<?php echo esc_attr( str_replace( '_', '-', $key ) ); ?>"><span><?php echo esc_html( $label ); ?></span><input type="color" id="uplink-mbe-color-<?php echo esc_attr( str_replace( '_', '-', $key ) ); ?>" name="<?php echo esc_attr( $key ); ?>" value="<?php echo esc_attr( $palette_settings[ $key ] ); ?>" data-palette-color="<?php echo esc_attr( $name ); ?>" data-palette-mode="<?php echo esc_attr( $mode ); ?>"><output><?php echo esc_html( strtoupper( $palette_settings[ $key ] ) ); ?></output></label>
+								<label class="uplink-mbe-color-control" for="uplink-mbe-color-<?php echo esc_attr( str_replace( '_', '-', $key ) ); ?>"><span><?php echo esc_html( $label ); ?></span><input type="color" id="uplink-mbe-color-<?php echo esc_attr( str_replace( '_', '-', $key ) ); ?>" name="<?php echo esc_attr( $key ); ?>" value="<?php echo esc_attr( $palette_settings[ $key ] ); ?>" data-palette-color="<?php echo esc_attr( $name ); ?>" data-palette-mode="<?php echo esc_attr( $mode ); ?>"><span class="uplink-mbe-color-value"><output><?php echo esc_html( strtoupper( $palette_settings[ $key ] ) ); ?></output><?php if ( isset( $contrast_fields[ $name ] ) ) : ?><span class="uplink-mbe-contrast-indicator" data-contrast-for="<?php echo esc_attr( $name ); ?>"><span class="uplink-mbe-contrast-dot" aria-hidden="true"></span><span class="uplink-mbe-contrast-ratio"></span></span><?php endif; ?></span></label>
 								<?php endforeach; ?>
 							</fieldset>
 							<?php endforeach; ?>
@@ -671,44 +676,63 @@ final class Native_Media_Library {
 	 */
 	private function palette_fields(): array {
 		return array(
-			__( 'Surfaces and text', 'media-bridge-for-etch' ) => array(
+			__( 'Base interface', 'media-bridge-for-etch' ) => array(
 				'background'    => __( 'Page background', 'media-bridge-for-etch' ),
-				'surface'       => __( 'Cards and panels', 'media-bridge-for-etch' ),
-				'surface_muted' => __( 'Muted surface', 'media-bridge-for-etch' ),
 				'text'          => __( 'Primary text', 'media-bridge-for-etch' ),
-				'muted'         => __( 'Muted text', 'media-bridge-for-etch' ),
-				'border'        => __( 'Borders', 'media-bridge-for-etch' ),
-				'soft_border'   => __( 'Soft borders', 'media-bridge-for-etch' ),
-				'preview'       => __( 'Preview background', 'media-bridge-for-etch' ),
-				'badge'         => __( 'Badge background', 'media-bridge-for-etch' ),
+				'surface'       => __( 'Panel background', 'media-bridge-for-etch' ),
+				'muted'         => __( 'Secondary text', 'media-bridge-for-etch' ),
+				'card'          => __( 'Media card background', 'media-bridge-for-etch' ),
+				'surface_muted' => __( 'Secondary surface', 'media-bridge-for-etch' ),
 			),
-			__( 'Controls and accents', 'media-bridge-for-etch' ) => array(
+			__( 'Previews and badges', 'media-bridge-for-etch' ) => array(
+				'preview'      => __( 'Preview background', 'media-bridge-for-etch' ),
+				'preview_text' => __( 'Preview text and icons', 'media-bridge-for-etch' ),
+				'badge'        => __( 'Badge background', 'media-bridge-for-etch' ),
+				'badge_text'   => __( 'Badge text and icons', 'media-bridge-for-etch' ),
+			),
+			__( 'Controls and borders', 'media-bridge-for-etch' ) => array(
 				'control'        => __( 'Control background', 'media-bridge-for-etch' ),
 				'control_border' => __( 'Control border', 'media-bridge-for-etch' ),
-				'accent'         => __( 'Accent', 'media-bridge-for-etch' ),
-				'accent_text'    => __( 'Accent text', 'media-bridge-for-etch' ),
-				'accent_icon'    => __( 'Icon on accent', 'media-bridge-for-etch' ),
-				'accent_soft'    => __( 'Soft accent', 'media-bridge-for-etch' ),
-				'accent_hover'   => __( 'Accent hover', 'media-bridge-for-etch' ),
+				'border'         => __( 'Borders', 'media-bridge-for-etch' ),
+				'soft_border'    => __( 'Soft borders', 'media-bridge-for-etch' ),
+			),
+			__( 'Accents', 'media-bridge-for-etch' ) => array(
+				'accent'         => __( 'Accent background', 'media-bridge-for-etch' ),
+				'accent_icon'    => __( 'Text and icons on accent', 'media-bridge-for-etch' ),
+				'accent_soft'    => __( 'Soft accent background', 'media-bridge-for-etch' ),
+				'accent_text'    => __( 'Text on soft accent', 'media-bridge-for-etch' ),
+				'accent_hover'   => __( 'Accent hover background', 'media-bridge-for-etch' ),
 			),
 			__( 'Status colors', 'media-bridge-for-etch' ) => array(
 				'alt'          => __( 'Alt text background', 'media-bridge-for-etch' ),
 				'alt_text'     => __( 'Alt text foreground', 'media-bridge-for-etch' ),
 				'guide'        => __( 'Guide background', 'media-bridge-for-etch' ),
-				'guide_border' => __( 'Guide border', 'media-bridge-for-etch' ),
 				'guide_text'   => __( 'Guide text', 'media-bridge-for-etch' ),
 				'drop_bg'      => __( 'Drop target background', 'media-bridge-for-etch' ),
-				'drop_border'  => __( 'Drop target border', 'media-bridge-for-etch' ),
 				'drop_text'    => __( 'Drop target text', 'media-bridge-for-etch' ),
-				'danger'       => __( 'Destructive text', 'media-bridge-for-etch' ),
 				'danger_solid' => __( 'Destructive background', 'media-bridge-for-etch' ),
-				'danger_icon'  => __( 'Icon on destructive background', 'media-bridge-for-etch' ),
+				'danger_icon'  => __( 'Text and icons on destructive background', 'media-bridge-for-etch' ),
+				'guide_border' => __( 'Guide border', 'media-bridge-for-etch' ),
+				'drop_border'  => __( 'Drop target border', 'media-bridge-for-etch' ),
+				'danger'       => __( 'Destructive text', 'media-bridge-for-etch' ),
 			),
 			__( 'Scrollbars', 'media-bridge-for-etch' ) => array(
 				'scrollbar_track' => __( 'Track', 'media-bridge-for-etch' ),
 				'scrollbar_thumb' => __( 'Thumb', 'media-bridge-for-etch' ),
 				'scrollbar_hover' => __( 'Thumb hover', 'media-bridge-for-etch' ),
 			),
+		);
+	}
+
+	/**
+	 * Return palette fields whose contrast can be measured against a configured background.
+	 *
+	 * @return array<string, bool>
+	 */
+	private function palette_contrast_fields(): array {
+		return array_fill_keys(
+			array( 'text', 'muted', 'preview_text', 'badge_text', 'accent', 'accent_text', 'accent_icon', 'alt_text', 'guide_text', 'drop_text', 'danger', 'danger_icon' ),
+			true
 		);
 	}
 
@@ -1955,9 +1979,9 @@ final class Native_Media_Library {
 	private function custom_color_css( bool $modal = false ): string {
 		$settings = Plugin::settings();
 		$native_map = array(
-			'background' => 'background', 'surface' => 'surface', 'surface_muted' => 'surface-muted', 'text' => 'text',
+			'background' => 'background', 'surface' => 'surface', 'card' => 'card', 'surface_muted' => 'surface-muted', 'text' => 'text',
 			'muted' => 'muted', 'border' => 'border', 'soft_border' => 'soft-border', 'control' => 'control',
-			'control_border' => 'control-border', 'preview' => 'preview', 'badge' => 'badge', 'accent' => 'accent',
+			'control_border' => 'control-border', 'preview' => 'preview', 'preview_text' => 'preview-text', 'badge' => 'badge', 'badge_text' => 'badge-text', 'accent' => 'accent',
 			'accent_text' => 'accent-text', 'accent_icon' => 'accent-icon', 'accent_soft' => 'accent-soft', 'accent_hover' => 'accent-hover', 'alt' => 'alt',
 			'alt_text' => 'alt-text', 'guide' => 'guide', 'guide_border' => 'guide-border', 'guide_text' => 'guide-text',
 			'drop_bg' => 'drop-bg', 'drop_border' => 'drop-border', 'drop_text' => 'drop-text', 'danger' => 'danger',
@@ -1965,9 +1989,9 @@ final class Native_Media_Library {
 			'scrollbar_hover' => 'scrollbar-hover',
 		);
 		$modal_map = array(
-			'background' => 'bg', 'surface' => 'surface', 'surface_muted' => 'footer', 'text' => 'text', 'muted' => 'muted',
+			'background' => 'bg', 'surface' => 'surface', 'card' => 'card', 'surface_muted' => 'footer', 'text' => 'text', 'muted' => 'muted',
 			'border' => 'border', 'soft_border' => 'soft-border', 'control' => 'control', 'control_border' => 'hover-border',
-			'preview' => 'preview', 'badge' => 'badge', 'accent' => 'accent', 'accent_text' => 'accent-text', 'accent_icon' => 'accent-icon',
+			'preview' => 'preview', 'preview_text' => 'preview-text', 'badge' => 'badge', 'badge_text' => 'badge-text', 'accent' => 'accent', 'accent_text' => 'accent-text', 'accent_icon' => 'accent-icon',
 			'accent_soft' => 'accent-soft', 'accent_hover' => 'accent-hover', 'alt' => 'alt', 'alt_text' => 'alt-text',
 			'guide' => 'guide', 'guide_border' => 'guide-border', 'guide_text' => 'guide-text', 'drop_bg' => 'drop-bg',
 			'drop_border' => 'drop-border', 'drop_text' => 'drop-text', 'danger' => 'danger', 'danger_solid' => 'danger-solid', 'danger_icon' => 'danger-icon',

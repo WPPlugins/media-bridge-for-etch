@@ -211,6 +211,7 @@ final class Plugin {
 			'light' => array(
 				'background'       => '#f6f7f7',
 				'surface'          => '#ffffff',
+				'card'             => '#ffffff',
 				'surface_muted'    => '#f6f7f7',
 				'text'             => '#1d2327',
 				'muted'            => '#646970',
@@ -219,7 +220,9 @@ final class Plugin {
 				'control'          => '#ffffff',
 				'control_border'   => '#c3c4c7',
 				'preview'          => '#f0f0f1',
+				'preview_text'     => '#646970',
 				'badge'            => '#f0f0f1',
+				'badge_text'       => '#646970',
 				'accent'           => '#2271b1',
 				'accent_text'      => '#0a4b78',
 				'accent_icon'      => '#ffffff',
@@ -243,6 +246,7 @@ final class Plugin {
 			'dark' => array(
 				'background'       => '#171a1d',
 				'surface'          => '#23272b',
+				'card'             => '#23272b',
 				'surface_muted'    => '#1b1f23',
 				'text'             => '#f0f0f1',
 				'muted'            => '#b2b8bf',
@@ -251,7 +255,9 @@ final class Plugin {
 				'control'          => '#2c3338',
 				'control_border'   => '#59636e',
 				'preview'          => '#111417',
+				'preview_text'     => '#b2b8bf',
 				'badge'            => '#343a40',
+				'badge_text'       => '#b2b8bf',
 				'accent'           => '#72aee6',
 				'accent_text'      => '#b9dcfa',
 				'accent_icon'      => '#1d2327',
@@ -291,22 +297,24 @@ final class Plugin {
 				$result[ $key ] = sanitize_hex_color( (string) ( $input[ $key ] ?? $base[ $key ] ?? $fallback ) ) ?: $fallback;
 			}
 			$against = array(
-				'text'            => array( 'background', 'surface', 'surface_muted', 'control' ),
-				'muted'           => array( 'background', 'surface', 'surface_muted', 'control' ),
-				'accent'          => array( 'background', 'surface', 'control' ),
-				'accent_text'     => array( 'background', 'surface', 'control', 'accent_soft' ),
-				'accent_icon'     => array( 'accent' ),
+				'text'            => array( 'background', 'surface', 'card', 'surface_muted', 'control' ),
+				'muted'           => array( 'background', 'surface', 'card', 'surface_muted', 'control' ),
+				'preview_text'    => array( 'preview', 'surface_muted' ),
+				'badge_text'      => array( 'badge' ),
+				'accent'          => array( 'background', 'surface', 'card', 'control' ),
+				'accent_text'     => array( 'background', 'surface', 'card', 'control', 'accent_soft' ),
+				'accent_icon'     => array( 'accent', 'accent_hover' ),
 				'danger_icon'     => array( 'danger_solid' ),
-				'accent_hover'    => array( 'background', 'surface', 'control' ),
+				'accent_hover'    => array( 'background', 'surface', 'card', 'control' ),
 				'alt_text'        => array( 'alt' ),
 				'guide_text'      => array( 'guide' ),
 				'drop_text'       => array( 'drop_bg' ),
-				'danger'          => array( 'background', 'surface', 'control' ),
+				'danger'          => array( 'background', 'surface', 'card', 'control' ),
 				'scrollbar_thumb' => array( 'scrollbar_track' ),
 				'scrollbar_hover' => array( 'scrollbar_track' ),
 			);
 			foreach ( $against as $foreground => $backgrounds ) {
-				$minimum = in_array( $foreground, array( 'accent_icon', 'danger_icon', 'scrollbar_thumb', 'scrollbar_hover' ), true ) ? 3.0 : 4.5;
+				$minimum = in_array( $foreground, array( 'scrollbar_thumb', 'scrollbar_hover' ), true ) ? 3.0 : 4.5;
 				foreach ( $backgrounds as $background ) {
 					if ( self::contrast_ratio( $result[ $mode . '_' . $foreground ], $result[ $mode . '_' . $background ] ) < $minimum ) {
 						$result[ $mode . '_' . $foreground ] = $defaults[ $foreground ];
@@ -363,7 +371,13 @@ final class Plugin {
 
 	public static function settings(): array {
 		$saved = get_option( self::SETTINGS_OPTION, array() );
-		return wp_parse_args( is_array( $saved ) ? $saved : array(), self::defaults() );
+		$saved = is_array( $saved ) ? $saved : array();
+		foreach ( array( 'light', 'dark' ) as $mode ) {
+			if ( ! isset( $saved[ $mode . '_card' ] ) && isset( $saved[ $mode . '_surface' ] ) ) {
+				$saved[ $mode . '_card' ] = $saved[ $mode . '_surface' ];
+			}
+		}
+		return wp_parse_args( $saved, self::defaults() );
 	}
 
 	private static function migrate_options(): void {

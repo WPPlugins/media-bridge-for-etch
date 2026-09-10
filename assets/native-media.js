@@ -217,6 +217,7 @@
 	const paletteVariableNames = {
 		background: 'background',
 		surface: 'surface',
+		card: 'card',
 		surface_muted: 'surface-muted',
 		text: 'text',
 		muted: 'muted',
@@ -225,7 +226,9 @@
 		control: 'control',
 		control_border: 'control-border',
 		preview: 'preview',
+		preview_text: 'preview-text',
 		badge: 'badge',
+		badge_text: 'badge-text',
 		accent: 'accent',
 		accent_text: 'accent-text',
 		accent_icon: 'accent-icon',
@@ -257,6 +260,55 @@
 		return palette;
 	}
 
+	const paletteContrastPairs = {
+		text: [ 'background', 'surface', 'card', 'surface_muted', 'control' ],
+		muted: [ 'background', 'surface', 'card', 'surface_muted', 'control' ],
+		preview_text: [ 'preview', 'surface_muted' ],
+		badge_text: [ 'badge' ],
+		accent: [ 'background', 'surface', 'card', 'control' ],
+		accent_text: [ 'background', 'surface', 'card', 'control', 'accent_soft' ],
+		accent_icon: [ 'accent', 'accent_hover' ],
+		alt_text: [ 'alt' ],
+		guide_text: [ 'guide' ],
+		drop_text: [ 'drop_bg' ],
+		danger: [ 'background', 'surface', 'card', 'control' ],
+		danger_icon: [ 'danger_solid' ],
+	};
+
+	function colorLuminance( color ) {
+		const channels = color.slice( 1 ).match( /.{2}/g ).map( ( value ) => parseInt( value, 16 ) / 255 );
+		const linear = channels.map( ( value ) => value <= 0.04045 ? value / 12.92 : Math.pow( ( value + 0.055 ) / 1.055, 2.4 ) );
+		return ( 0.2126 * linear[ 0 ] ) + ( 0.7152 * linear[ 1 ] ) + ( 0.0722 * linear[ 2 ] );
+	}
+
+	function colorContrastRatio( foreground, background ) {
+		const values = [ colorLuminance( foreground ), colorLuminance( background ) ];
+		return ( Math.max( ...values ) + 0.05 ) / ( Math.min( ...values ) + 0.05 );
+	}
+
+	function updatePaletteContrast( mode ) {
+		const palette = paletteFromInputs( mode );
+		const panel = document.querySelector( `[data-palette-panel="${ mode }"]` );
+		panel?.querySelectorAll( '[data-contrast-for]' ).forEach( ( indicator ) => {
+			const foreground = indicator.dataset.contrastFor;
+			const ratios = ( paletteContrastPairs[ foreground ] || [] )
+				.map( ( background ) => palette[ background ] ? colorContrastRatio( palette[ foreground ], palette[ background ] ) : null )
+				.filter( ( ratio ) => null !== ratio );
+			if ( ! ratios.length ) {
+				return;
+			}
+			const ratio = Math.min( ...ratios );
+			const passes = ratio >= 4.5;
+			const ratioLabel = `${ ratio.toFixed( 2 ) }:1`;
+			const status = ( passes ? config.strings.contrastPasses : config.strings.contrastFails ).replace( '%s', ratioLabel );
+			indicator.classList.toggle( 'is-pass', passes );
+			indicator.classList.toggle( 'is-fail', ! passes );
+			indicator.querySelector( '.uplink-mbe-contrast-ratio' ).textContent = ratioLabel;
+			indicator.setAttribute( 'aria-label', status );
+			indicator.title = status;
+		} );
+	}
+
 	function setPaletteInputs( palette ) {
 		elements.colorInputs.forEach( ( input ) => {
 			const value = palette?.[ input.dataset.paletteMode ]?.[ input.dataset.paletteColor ];
@@ -269,6 +321,8 @@
 				}
 			}
 		} );
+		updatePaletteContrast( 'light' );
+		updatePaletteContrast( 'dark' );
 	}
 
 	function applyPalette( palette ) {
@@ -324,7 +378,7 @@
 				throw new Error( config.strings.appearanceImportError );
 			}
 			expectedColors.forEach( ( name ) => {
-				const value = data.palette[ mode ][ name ] ?? ( 'accent_text' === name ? config.paletteDefaults?.[ mode ]?.accent_text : undefined );
+				const value = data.palette[ mode ][ name ] ?? ( 'card' === name ? data.palette[ mode ].surface : config.paletteDefaults?.[ mode ]?.[ name ] );
 				if ( 'string' !== typeof value || ! /^#[0-9a-f]{6}$/i.test( value ) ) {
 					throw new Error( config.strings.appearanceImportError );
 				}
@@ -2397,6 +2451,7 @@
 				if ( input.dataset.paletteMode === activePaletteMode ) {
 					elements.wrap.style.setProperty( `--mbe-${ paletteVariableNames[ input.dataset.paletteColor ] }`, input.value );
 				}
+				updatePaletteContrast( input.dataset.paletteMode );
 			} );
 		} );
 		elements.resetPalette.addEventListener( 'click', () => {
@@ -2412,11 +2467,14 @@
 				}
 			} );
 			applyPalette( paletteFromInputs( activePaletteMode ) );
+			updatePaletteContrast( activePaletteMode );
 		} );
 		elements.exportAppearance.addEventListener( 'click', exportAppearance );
 		elements.importAppearance.addEventListener( 'click', () => elements.importAppearanceFile.click() );
 		elements.importAppearanceFile.addEventListener( 'change', () => importAppearance( elements.importAppearanceFile.files?.[ 0 ] ) );
 		elements.appearanceForm.addEventListener( 'submit', saveAppearance );
+		updatePaletteContrast( 'light' );
+		updatePaletteContrast( 'dark' );
 	}
 	if ( elements.createGallery ) {
 		elements.createGallery.addEventListener( 'click', () => openGalleryGenerator( elements.createGallery ) );

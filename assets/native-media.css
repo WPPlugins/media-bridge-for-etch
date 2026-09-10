@@ -128,7 +128,7 @@ body.media_page_etch-collections #wpcontent {
 	border: 0;
 	border-radius: 999px;
 	background: var(--mbe-badge);
-	color: var(--mbe-muted);
+	color: var(--mbe-badge-text);
 	font-size: 10px;
 	font-weight: 700;
 	line-height: 1;
@@ -627,6 +627,7 @@ body.media_page_etch-collections #wpfooter {
 	--mbe-background: #f6f7f7;
 	--mbe-border: #dcdcde;
 	--mbe-surface: #fff;
+	--mbe-card: #fff;
 	--mbe-muted: #646970;
 	--mbe-accent: #2271b1;
 	--mbe-accent-text: #0a4b78;
@@ -635,11 +636,13 @@ body.media_page_etch-collections #wpfooter {
 	--mbe-text: #1d2327;
 	--mbe-surface-muted: #f6f7f7;
 	--mbe-preview: #f0f0f1;
+	--mbe-preview-text: #646970;
 	--mbe-soft-border: #edf0f2;
 	--mbe-guide: #f6fafe;
 	--mbe-guide-border: #c7d7e6;
 	--mbe-guide-text: #3c434a;
 	--mbe-badge: #f0f0f1;
+	--mbe-badge-text: #646970;
 	--mbe-alt: #e8f7ee;
 	--mbe-alt-text: #176b3a;
 	--mbe-accent-hover: #135e96;
@@ -702,6 +705,7 @@ body.media_page_etch-collections #wpfooter {
 	--mbe-background: #171a1d;
 	--mbe-border: #444c56;
 	--mbe-surface: #23272b;
+	--mbe-card: #23272b;
 	--mbe-muted: #b2b8bf;
 	--mbe-accent: #72aee6;
 	--mbe-accent-text: #b9dcfa;
@@ -710,11 +714,13 @@ body.media_page_etch-collections #wpfooter {
 	--mbe-text: #f0f0f1;
 	--mbe-surface-muted: #1b1f23;
 	--mbe-preview: #111417;
+	--mbe-preview-text: #b2b8bf;
 	--mbe-soft-border: #383f47;
 	--mbe-guide: #202a33;
 	--mbe-guide-border: #40566a;
 	--mbe-guide-text: #d7dde3;
 	--mbe-badge: #343a40;
+	--mbe-badge-text: #b2b8bf;
 	--mbe-alt: #173c28;
 	--mbe-alt-text: #b7f7ca;
 	--mbe-accent-hover: #b9dcfa;
@@ -1042,7 +1048,7 @@ body.media_page_etch-collections #wpfooter {
 
 .uplink-mbe-color-control {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 46px 72px;
+	grid-template-columns: minmax(0, 1fr) 46px minmax(118px, auto);
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
@@ -1060,10 +1066,43 @@ body.media_page_etch-collections #wpfooter {
 	cursor: pointer;
 }
 
+.uplink-mbe-color-value {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 7px;
+	min-width: 0;
+}
+
 .uplink-mbe-color-control output {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 	font-size: 11px;
 	text-align: right;
+}
+
+.uplink-mbe-contrast-indicator {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 48px;
+	font-size: 10px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.uplink-mbe-contrast-indicator.is-pass {
+	color: var(--mbe-alt-text);
+}
+
+.uplink-mbe-contrast-indicator.is-fail {
+	color: var(--mbe-danger);
+}
+
+.uplink-mbe-contrast-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentColor;
 }
 
 .uplink-mbe-appearance-help {
@@ -1903,7 +1942,7 @@ body.media_page_etch-collections #wpfooter {
 	min-width: 0;
 	border: 1px solid var(--mbe-border);
 	border-radius: 10px;
-	background: var(--mbe-surface);
+	background: var(--mbe-card);
 	overflow: hidden;
 	cursor: grab;
 	transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
@@ -2002,7 +2041,7 @@ body.media_page_etch-collections #wpfooter {
 	height: 100%;
 	box-sizing: border-box;
 	padding: 20px;
-	color: var(--mbe-muted);
+	color: var(--mbe-preview-text);
 	background: linear-gradient(145deg, var(--mbe-preview), var(--mbe-surface-muted));
 }
 
@@ -2021,7 +2060,7 @@ body.media_page_etch-collections #wpfooter {
 	padding: 3px 8px;
 	border: 1px solid var(--mbe-control-border);
 	border-radius: 999px;
-	background: var(--mbe-surface);
+	background: var(--mbe-card);
 	color: var(--mbe-text);
 	font-size: 11px;
 	letter-spacing: 0.06em;
@@ -2161,7 +2200,7 @@ body.media_page_etch-collections #wpfooter {
 	padding: 2px 6px;
 	border-radius: 10px;
 	background: var(--mbe-badge);
-	color: var(--mbe-muted);
+	color: var(--mbe-badge-text);
 	font-size: 10px;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -2270,7 +2309,7 @@ body.media_page_etch-collections #wpfooter {
 .uplink-mbe-gallery-generator-controls details {
 	border: 1px solid var(--mbe-border);
 	border-radius: 6px;
-	background: var(--mbe-card);
+	background: var(--mbe-surface);
 }
 
 .uplink-mbe-gallery-generator-controls summary {
@@ -2302,7 +2341,7 @@ body.media_page_etch-collections #wpfooter {
 	padding: 18px;
 	border: 1px solid var(--mbe-border);
 	border-radius: 7px;
-	background: var(--mbe-card);
+	background: var(--mbe-surface);
 }
 
 .uplink-mbe-gallery-generator-result h3 {
@@ -2569,7 +2608,7 @@ body.media_page_etch-collections #wpfooter {
 	padding: 4px 9px;
 	border-radius: 14px;
 	background: var(--mbe-badge);
-	color: var(--mbe-muted);
+	color: var(--mbe-badge-text);
 	font-size: 12px;
 }
 
@@ -2997,6 +3036,7 @@ body.uplink-mbe-modal-open {
 		--mbe-background: #171a1d;
 		--mbe-border: #444c56;
 		--mbe-surface: #23272b;
+		--mbe-card: #23272b;
 		--mbe-muted: #b2b8bf;
 		--mbe-accent: #72aee6;
 		--mbe-accent-icon: #1d2327;
@@ -3004,11 +3044,13 @@ body.uplink-mbe-modal-open {
 		--mbe-text: #f0f0f1;
 		--mbe-surface-muted: #1b1f23;
 		--mbe-preview: #111417;
+		--mbe-preview-text: #b2b8bf;
 		--mbe-soft-border: #383f47;
 		--mbe-guide: #202a33;
 		--mbe-guide-border: #40566a;
 		--mbe-guide-text: #d7dde3;
 		--mbe-badge: #343a40;
+		--mbe-badge-text: #b2b8bf;
 		--mbe-alt: #173c28;
 		--mbe-alt-text: #b7f7ca;
 		--mbe-accent-hover: #b9dcfa;
