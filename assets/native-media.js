@@ -35,6 +35,7 @@
 		mimeFilter: document.getElementById( 'uplink-mbe-mime-filter' ),
 		uploaderFilter: document.getElementById( 'uplink-mbe-uploader-filter' ),
 		attachmentStatusFilter: document.getElementById( 'uplink-mbe-attachment-status-filter' ),
+		optimizationStatusFilter: document.getElementById( 'uplink-mbe-optimization-status-filter' ),
 		uploadedFromFilter: document.getElementById( 'uplink-mbe-uploaded-from-filter' ),
 		uploadedToFilter: document.getElementById( 'uplink-mbe-uploaded-to-filter' ),
 		widthMinFilter: document.getElementById( 'uplink-mbe-width-min-filter' ),
@@ -113,13 +114,16 @@
 		attachmentDescription: document.getElementById( 'uplink-mbe-attachment-description' ),
 		attachmentDimensions: document.getElementById( 'uplink-mbe-attachment-dimensions' ),
 		attachmentDate: document.getElementById( 'uplink-mbe-attachment-date' ),
-		attachmentCollections: document.getElementById( 'uplink-mbe-attachment-collections' ),
+		attachmentCollectionOptions: document.getElementById( 'uplink-mbe-attachment-collection-options' ),
 		attachmentMainTab: document.getElementById( 'uplink-mbe-attachment-main-tab' ),
 		attachmentFileTab: document.getElementById( 'uplink-mbe-attachment-file-tab' ),
 		attachmentExifTab: document.getElementById( 'uplink-mbe-attachment-exif-tab' ),
+		attachmentOptimizationTab: document.getElementById( 'uplink-mbe-attachment-optimization-tab' ),
 		attachmentMainPanel: document.getElementById( 'uplink-mbe-attachment-main-panel' ),
 		attachmentFilePanel: document.getElementById( 'uplink-mbe-attachment-file-panel' ),
 		attachmentExif: document.getElementById( 'uplink-mbe-attachment-exif' ),
+		attachmentOptimization: document.getElementById( 'uplink-mbe-attachment-optimization' ),
+		attachmentOptimizationList: document.getElementById( 'uplink-mbe-attachment-optimization-list' ),
 		attachmentSaveAlt: document.getElementById( 'uplink-mbe-attachment-save-alt' ),
 		attachmentDelete: document.getElementById( 'uplink-mbe-attachment-delete' ),
 		collectionManagerModal: document.getElementById( 'uplink-mbe-collection-manager-modal' ),
@@ -171,6 +175,7 @@
 		mimeSubtype: '',
 		uploadedBy: '',
 		attachmentStatus: '',
+		optimizationStatus: '',
 		uploadedFrom: '',
 		uploadedTo: '',
 		widthMin: '',
@@ -623,6 +628,7 @@
 			mime_subtype: state.mimeSubtype,
 			uploaded_by: state.uploadedBy,
 			attachment_status: state.attachmentStatus,
+			optimization_status: state.optimizationStatus,
 			uploaded_from: state.uploadedFrom,
 			uploaded_to: state.uploadedTo,
 			width_min: state.widthMin,
@@ -970,6 +976,7 @@
 		} );
 		elements.uploaderFilter.value = selectedUploader;
 		elements.attachmentStatusFilter.value = state.attachmentStatus;
+		elements.optimizationStatusFilter.value = state.optimizationStatus;
 		elements.uploadedFromFilter.value = state.uploadedFrom;
 		elements.uploadedToFilter.value = state.uploadedTo;
 		elements.widthMinFilter.value = state.widthMin;
@@ -1016,6 +1023,7 @@
 			state.mimeSubtype,
 			state.uploadedBy,
 			state.attachmentStatus,
+			state.optimizationStatus,
 			state.uploadedFrom,
 			state.uploadedTo,
 			state.widthMin || state.widthMax,
@@ -1621,6 +1629,18 @@
 				exifStatus.append( exifIcon );
 				footerStatus.append( exifStatus );
 			}
+			if ( media.optimization?.optimized ) {
+				const optimizationStatus = createElement( 'span', 'uplink-mbe-optimization-status' );
+				optimizationStatus.setAttribute( 'role', 'img' );
+				optimizationStatus.setAttribute( 'aria-label', config.strings.optimizedLabel );
+				optimizationStatus.title = media.optimization.summary || config.strings.optimizedLabel;
+				const optimizationIcon = document.createElement( 'img' );
+				optimizationIcon.src = config.optimizationIconUrl;
+				optimizationIcon.alt = '';
+				optimizationIcon.setAttribute( 'aria-hidden', 'true' );
+				optimizationStatus.append( optimizationIcon );
+				footerStatus.append( optimizationStatus );
+			}
 			if ( media.attached ) {
 				const attachedStatus = createElement( 'span', 'uplink-mbe-attached-status dashicons dashicons-paperclip' );
 				attachedStatus.setAttribute( 'role', 'img' );
@@ -1964,11 +1984,17 @@
 
 	function setAttachmentMetadataTab( requestedTab, moveFocus = false ) {
 		const exifAvailable = ! elements.attachmentExifTab.hidden;
-		const activeTab = 'file' === requestedTab || ( 'exif' === requestedTab && exifAvailable ) ? requestedTab : 'main';
+		const optimizationAvailable = ! elements.attachmentOptimizationTab.hidden;
+		const activeTab = 'file' === requestedTab
+			|| ( 'exif' === requestedTab && exifAvailable )
+			|| ( 'optimization' === requestedTab && optimizationAvailable )
+			? requestedTab
+			: 'main';
 		const tabs = [
 			[ 'main', elements.attachmentMainTab, elements.attachmentMainPanel ],
 			[ 'file', elements.attachmentFileTab, elements.attachmentFilePanel ],
 			[ 'exif', elements.attachmentExifTab, elements.attachmentExif ],
+			[ 'optimization', elements.attachmentOptimizationTab, elements.attachmentOptimization ],
 		];
 		tabs.forEach( ( [ name, tab, panel ] ) => {
 			const selected = name === activeTab;
@@ -2020,8 +2046,62 @@
 		if ( ! hasExif && 'true' === elements.attachmentExifTab.getAttribute( 'aria-selected' ) ) {
 			setAttachmentMetadataTab( 'main' );
 		}
-		const names = media.collections.map( ( id ) => state.collections.find( ( item ) => item.id === id )?.name ).filter( Boolean );
-		elements.attachmentCollections.textContent = names.join( ', ' ) || config.strings.uncategorized;
+		elements.attachmentCollectionOptions.replaceChildren();
+		const renderedCollectionIds = new Set();
+		const createCollectionOption = ( collection, isChild = false ) => {
+			const label = createElement( 'label', 'uplink-mbe-attachment-collection-option' );
+			const checkbox = document.createElement( 'input' );
+			checkbox.type = 'checkbox';
+			checkbox.value = String( collection.id );
+			checkbox.checked = media.collections.includes( Number( collection.id ) );
+			label.classList.toggle( 'is-child', isChild );
+			label.append( checkbox, createElement( 'span', '', collection.name ) );
+			renderedCollectionIds.add( Number( collection.id ) );
+			return label;
+		};
+		state.collections.filter( ( collection ) => ! Number( collection.parent ) ).forEach( ( collection ) => {
+			const group = createElement( 'div', 'uplink-mbe-attachment-collection-group' );
+			const children = state.collections.filter( ( child ) => Number( child.parent ) === Number( collection.id ) );
+			group.classList.toggle( 'has-children', Boolean( children.length ) );
+			const parentOption = createCollectionOption( collection );
+			parentOption.classList.toggle( 'has-children', Boolean( children.length ) );
+			group.append( parentOption );
+			if ( children.length ) {
+				const childOptions = createElement( 'div', 'uplink-mbe-attachment-collection-children' );
+				childOptions.setAttribute( 'role', 'group' );
+				childOptions.setAttribute( 'aria-label', `${ config.strings.subcollections }: ${ collection.name }` );
+				childOptions.append( createElement( 'span', 'uplink-mbe-attachment-collection-children-label', config.strings.subcollections ) );
+				children.forEach( ( child ) => childOptions.append( createCollectionOption( child, true ) ) );
+				group.append( childOptions );
+			}
+			elements.attachmentCollectionOptions.append( group );
+		} );
+		state.collections.filter( ( collection ) => ! renderedCollectionIds.has( Number( collection.id ) ) ).forEach( ( collection ) => {
+			const group = createElement( 'div', 'uplink-mbe-attachment-collection-group' );
+			group.append( createCollectionOption( collection, Boolean( collection.parent ) ) );
+			elements.attachmentCollectionOptions.append( group );
+		} );
+		if ( elements.attachmentOptimization && elements.attachmentOptimizationList ) {
+			elements.attachmentOptimizationList.replaceChildren();
+			let optimizationList = null;
+			( media.optimization?.details || [] ).forEach( ( item ) => {
+				if ( item.section || ! optimizationList ) {
+					const group = createElement( 'section', 'uplink-mbe-optimization-group' );
+					group.append( createElement( 'h4', '', item.section || config.strings.optimization ) );
+					optimizationList = createElement( 'dl', 'uplink-mbe-attachment-data-list' );
+					group.append( optimizationList );
+					elements.attachmentOptimizationList.append( group );
+				}
+				const row = createElement( 'div' );
+				row.append( createElement( 'dt', '', item.label ), createElement( 'dd', '', item.value ) );
+				optimizationList.append( row );
+			} );
+			const hasOptimization = Boolean( elements.attachmentOptimizationList.childElementCount );
+			elements.attachmentOptimizationTab.hidden = ! hasOptimization;
+			if ( ! hasOptimization && 'true' === elements.attachmentOptimizationTab.getAttribute( 'aria-selected' ) ) {
+				setAttachmentMetadataTab( 'main' );
+			}
+		}
 
 		elements.attachmentDelete.hidden = ! media.canDelete;
 		updateAttachmentNavigation();
@@ -2174,12 +2254,16 @@
 	}
 
 	function attachmentIsDirty() {
+		const selectedCollections = Array.from( elements.attachmentCollectionOptions.querySelectorAll( 'input:checked' ) ).map( ( input ) => Number( input.value ) ).sort( ( a, b ) => a - b );
+		const currentCollections = ( currentAttachment?.collections || [] ).map( Number ).sort( ( a, b ) => a - b );
 		return Boolean( currentAttachment ) && (
 			elements.attachmentTitleInput.value !== ( currentAttachment.title || '' ) ||
 			elements.attachmentAlt.value !== ( currentAttachment.alt || '' ) ||
 			elements.attachmentDecorative.checked !== Boolean( currentAttachment.decorative ) ||
 			elements.attachmentCaption.value !== ( currentAttachment.caption || '' ) ||
-			elements.attachmentDescription.value !== ( currentAttachment.description || '' )
+			elements.attachmentDescription.value !== ( currentAttachment.description || '' ) ||
+			selectedCollections.length !== currentCollections.length ||
+			selectedCollections.some( ( collection, index ) => collection !== currentCollections[ index ] )
 		);
 	}
 
@@ -2188,6 +2272,7 @@
 			return false;
 		}
 		try {
+			const collections = Array.from( elements.attachmentCollectionOptions.querySelectorAll( 'input:checked' ) ).map( ( input ) => Number( input.value ) );
 			const data = await request( 'uplink_mbe_update_attachment', {
 				attachment_id: currentAttachment.id,
 				title: elements.attachmentTitleInput.value,
@@ -2195,6 +2280,7 @@
 				decorative: elements.attachmentDecorative.checked ? '1' : '0',
 				caption: elements.attachmentCaption.value,
 				description: elements.attachmentDescription.value,
+				collections: JSON.stringify( collections ),
 			} );
 			Object.assign( currentAttachment, data );
 			elements.attachmentTitle.textContent = currentAttachment.title;
@@ -2202,6 +2288,7 @@
 			if ( cardImage ) {
 				cardImage.alt = currentAttachment.alt;
 			}
+			await loadState();
 			if ( announce ) {
 				showAttachmentNotice( config.strings.attachmentSaved );
 			}
@@ -2315,6 +2402,7 @@
 		[ elements.mimeFilter, 'mimeSubtype', false ],
 		[ elements.uploaderFilter, 'uploadedBy', false ],
 		[ elements.attachmentStatusFilter, 'attachmentStatus', false ],
+		[ elements.optimizationStatusFilter, 'optimizationStatus', false ],
 		[ elements.uploadedFromFilter, 'uploadedFrom', false ],
 		[ elements.uploadedToFilter, 'uploadedTo', false ],
 		[ elements.widthMinFilter, 'widthMin', false ],
@@ -2324,7 +2412,7 @@
 		[ elements.fileSizeMinFilter, 'fileSizeMin', false ],
 		[ elements.fileSizeMaxFilter, 'fileSizeMax', false ],
 		[ elements.missingAltFilter, 'missingAlt', true ],
-	].forEach( ( [ control, key, checkbox ] ) => {
+	].filter( ( [ control ] ) => control ).forEach( ( [ control, key, checkbox ] ) => {
 		control.addEventListener( 'change', () => {
 			state[ key ] = checkbox ? control.checked : control.value;
 			state.page = 1;
@@ -2336,6 +2424,7 @@
 		state.mimeSubtype = '';
 		state.uploadedBy = '';
 		state.attachmentStatus = '';
+		state.optimizationStatus = '';
 		state.uploadedFrom = '';
 		state.uploadedTo = '';
 		state.widthMin = '';
@@ -2523,14 +2612,14 @@
 	elements.attachmentDelete.addEventListener( 'click', () => currentAttachment && deleteMedia( [ currentAttachment.id ], true ) );
 	elements.attachmentPrevious.addEventListener( 'click', () => navigateAttachment( -1 ) );
 	elements.attachmentNext.addEventListener( 'click', () => navigateAttachment( 1 ) );
-	[ elements.attachmentMainTab, elements.attachmentFileTab, elements.attachmentExifTab ].forEach( ( tab ) => {
+	[ elements.attachmentMainTab, elements.attachmentFileTab, elements.attachmentExifTab, elements.attachmentOptimizationTab ].forEach( ( tab ) => {
 		tab.addEventListener( 'click', () => setAttachmentMetadataTab( tab.id.replace( 'uplink-mbe-attachment-', '' ).replace( '-tab', '' ) ) );
 		tab.addEventListener( 'keydown', ( event ) => {
 			if ( ! [ 'ArrowLeft', 'ArrowRight', 'Home', 'End' ].includes( event.key ) ) {
 				return;
 			}
 			event.preventDefault();
-			const tabs = [ elements.attachmentMainTab, elements.attachmentFileTab, elements.attachmentExifTab ].filter( ( item ) => ! item.hidden );
+			const tabs = [ elements.attachmentMainTab, elements.attachmentFileTab, elements.attachmentExifTab, elements.attachmentOptimizationTab ].filter( ( item ) => ! item.hidden );
 			const current = tabs.indexOf( tab );
 			let next = current;
 			if ( 'Home' === event.key ) next = 0;
@@ -2592,18 +2681,24 @@
 		const previousMediaFrame = window.wp.media.frame;
 		let createdAttachmentChain = Promise.resolve();
 		frame.uplinkMbeManagerUpload = true;
+		frame.uplinkMbeUploadDestinationId = 'collection' === state.filter ? Number( state.collection ) || 0 : 0;
 		frame.uplinkMbeHandleCreatedAttachment = ( id ) => {
 			createdAttachmentChain = createdAttachmentChain.then( async () => {
 				const attachmentId = Number( id );
 				if ( ! attachmentId ) return;
+				const destinationId = Number( frame.uplinkMbeUploadDestinationId ) || 0;
 
-				if ( 'collection' === state.filter && state.collection ) {
+				if ( destinationId ) {
 					await request( 'uplink_mbe_assign_media', {
 						media_ids: JSON.stringify( [ attachmentId ] ),
-						collection: state.collection,
+						collection: destinationId,
 						mode: 'add',
 					} );
 				}
+				frame.uplinkMbeCompletedUploadIds = frame.uplinkMbeCompletedUploadIds || [];
+				frame.uplinkMbeCompletedUploadIds.push( attachmentId );
+				const expectedUploads = Number( frame.uplinkMbeStagedUploadCount ) || 1;
+				if ( frame.uplinkMbeCompletedUploadIds.length < expectedUploads ) return;
 
 				if ( 'closed' !== frame.uplinkMbeManagerUploadState ) {
 					frame.uplinkMbeManagerUploadState = 'closed';
@@ -2611,7 +2706,7 @@
 				}
 
 				await loadState();
-				const attachment = await request( 'uplink_mbe_get_attachment', { attachment_id: attachmentId } );
+				const attachment = await request( 'uplink_mbe_get_attachment', { attachment_id: frame.uplinkMbeCompletedUploadIds[ 0 ] || attachmentId } );
 				openAttachmentModal( attachment, elements.upload );
 			} ).catch( ( error ) => showNotice( error.message, 'error' ) );
 			return createdAttachmentChain;

@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.0.7
+Stable tag: 2.1
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -159,6 +159,10 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 
 == Upgrade Notice ==
 
+= 2.1 =
+
+Adds a unified media workflow with optimization reporting, a purpose-built uploader, consistent attachment editing, and improved collection management.
+
 = 2.0.7 =
 
 Adds clearer palette controls and live WCAG contrast indicators for text and icons.
@@ -204,6 +208,29 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.1 =
+
+* Detects and reports optimization metadata recorded by Cimo without depending on Cimo's internal PHP classes.
+* Records successful Etch attachment replacements so later optimization details can be displayed.
+* Distinguishes the optimized full-size image from aggregate storage across generated WordPress image sizes.
+* Preserves earlier Cimo or Etch results as clearly labeled optimization history when another optimizer subsequently replaces the attachment.
+* Moves optimization history into a contextual inspector tab and identifies WordPress-generated image sizes processed by Cimo.
+* Visually separates the current file from earlier optimization stages in both attachment inspectors.
+* Improves attachment inspector sizing on smaller screens and corrects its semantic heading order.
+* Adds matching optimization indicators and filters to the manager and media inserter.
+* Uses a standardized gauge icon for optimized media throughout both interfaces.
+* Adds an Optimization documentation tab with guidance for Cimo, Etch, and Cimo's documented AVIF support.
+* Ignores stale Cimo statistics after Etch or another tool replaces the attachment, while allowing a later Cimo run to become current again.
+* Reworks the Upload screen with collection destination selection, drag-and-drop staging, file validation, remove and clear controls, and an explicit batch upload action.
+* Adds an optional Keep originals switch for Cimo uploads so original embedded metadata can reach WordPress unchanged.
+* Adds inline collection creation and an accessible explanation popover to the Upload screen.
+* Moves collection management controls beside the collection tree and adds collection assignment to the Main tab of the attachment editor.
+* Adds delayed live search to the media inserter so search behavior matches the manager.
+* Opens the Media Bridge uploader from WordPress's Add Media File menu when Media Bridge is the default Media screen.
+* Preserves WordPress's canonical Media menu identifiers so menu-management plugins can continue to recognize and organize the Media item and its submenus.
+* Adds a settings button to the manager header so administrators retain direct access when Media Bridge replaces the default Media screen.
+* Keeps attachment text areas at a usable multi-line height on tablets and adds a clearer branch treatment for nested collection assignments.
 
 = 2.0.7 =
 

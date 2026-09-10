@@ -90,6 +90,7 @@ final class Plugin {
 	public function command_palette_assets(): void {
 		$settings = self::settings();
 		$commands = array();
+		$menu_routes = array();
 
 		if ( 'native' === $settings['provider'] && current_user_can( 'upload_files' ) ) {
 			$manager_label = trim( (string) ( $settings['manager_label'] ?? '' ) );
@@ -106,6 +107,10 @@ final class Plugin {
 			);
 
 			if ( ! empty( $settings['default_media_screen'] ) ) {
+				$menu_routes = array(
+					'managerUrl' => admin_url( 'upload.php?page=etch-collections' ),
+					'uploadUrl'  => admin_url( 'upload.php?page=etch-collections&uplink_mbe_action=upload' ),
+				);
 				$commands[] = array(
 					'name'        => 'upload.php',
 					'label'       => __( 'Go to: Media', 'media-bridge-for-etch' ),
@@ -140,7 +145,10 @@ final class Plugin {
 		wp_localize_script(
 			'uplink-mbe-command-palette',
 			'uplinkMbeCommandPalette',
-			array( 'commands' => $commands )
+			array(
+				'commands'   => $commands,
+				'menuRoutes' => $menu_routes,
+			)
 		);
 	}
 

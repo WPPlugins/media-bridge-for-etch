@@ -122,7 +122,7 @@ final class Admin {
 		$active_tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'settings';
 		$gallery_enabled = ! empty( $settings['collection_gallery'] );
 		$network_cleanup = is_multisite() ? Data_Cleanup::network_settings() : Data_Cleanup::network_defaults();
-		$allowed_tabs = $gallery_enabled ? array( 'settings', 'exif', 'gallery' ) : array( 'settings', 'exif' );
+		$allowed_tabs = $gallery_enabled ? array( 'settings', 'exif', 'optimization', 'gallery' ) : array( 'settings', 'exif', 'optimization' );
 		if ( ! in_array( $active_tab, $allowed_tabs, true ) ) {
 			$active_tab = 'settings';
 		}
@@ -147,6 +147,7 @@ final class Admin {
 			<nav class="nav-tab-wrapper uplink-mbe-tabs" aria-label="<?php esc_attr_e( 'Media Bridge sections', 'media-bridge-for-etch' ); ?>">
 				<a class="nav-tab <?php echo 'settings' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'settings', $this->page_url() ) ); ?>" <?php echo 'settings' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Settings', 'media-bridge-for-etch' ); ?></a>
 				<a class="nav-tab <?php echo 'exif' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'exif', $this->page_url() ) ); ?>" <?php echo 'exif' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Etch EXIF', 'media-bridge-for-etch' ); ?></a>
+				<a class="nav-tab <?php echo 'optimization' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'optimization', $this->page_url() ) ); ?>" <?php echo 'optimization' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Optimization', 'media-bridge-for-etch' ); ?></a>
 				<?php if ( $gallery_enabled ) : ?>
 					<a class="nav-tab <?php echo 'gallery' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'gallery', $this->page_url() ) ); ?>" <?php echo 'gallery' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Gallery & shortcode', 'media-bridge-for-etch' ); ?></a>
 				<?php endif; ?>
@@ -308,6 +309,8 @@ final class Admin {
 			<?php endif; ?>
 			<?php elseif ( 'exif' === $active_tab ) : ?>
 				<?php $this->render_exif_docs(); ?>
+			<?php elseif ( 'optimization' === $active_tab ) : ?>
+				<?php $this->render_optimization_docs(); ?>
 			<?php else : ?>
 				<?php $this->render_gallery_docs( $native ); ?>
 			<?php endif; ?>
@@ -333,7 +336,7 @@ final class Admin {
 		?>
 		<section class="uplink-mbe-card uplink-mbe-docs">
 			<h2><?php esc_html_e( 'EXIF dynamic data in Etch', 'media-bridge-for-etch' ); ?></h2>
-			<p><?php esc_html_e( 'Media Bridge adds normalized image metadata to Etch. Missing fields resolve to null. WordPress may omit metadata that was removed before upload; Media Bridge reads the retained original image when WordPress generated a scaled derivative.', 'media-bridge-for-etch' ); ?></p>
+			<p><?php esc_html_e( 'Media Bridge adds normalized image metadata to', 'media-bridge-for-etch' ); ?> <a href="<?php echo esc_url( 'https://etchwp.com/?aff=77d60d8c' ); ?>" target="_blank" rel="sponsored noopener noreferrer">Etch</a>. <?php esc_html_e( 'Missing fields resolve to null. WordPress may omit metadata that was removed before upload; Media Bridge reads the retained original image when WordPress generated a scaled derivative.', 'media-bridge-for-etch' ); ?></p>
 			<div class="uplink-mbe-docs-callout">
 				<h3><?php esc_html_e( 'Context-free attachment lookup', 'media-bridge-for-etch' ); ?></h3>
 				<p><?php esc_html_e( 'Use the WordPress attachment ID when an image is selected directly on a page and no template or loop object is available.', 'media-bridge-for-etch' ); ?></p>
@@ -358,6 +361,26 @@ final class Admin {
 				<h3><?php esc_html_e( 'GPS privacy', 'media-bridge-for-etch' ); ?></h3>
 				<p><?php esc_html_e( 'GPS fields are null unless “Expose GPS coordinates” is enabled in Settings. Enable this only when publishing the image location is intentional.', 'media-bridge-for-etch' ); ?></p>
 			</div>
+		</section>
+		<?php
+	}
+
+	private function render_optimization_docs(): void {
+		?>
+		<section class="uplink-mbe-card uplink-mbe-docs">
+			<h2><?php esc_html_e( 'Image optimization metadata', 'media-bridge-for-etch' ); ?></h2>
+			<p><?php esc_html_e( 'Media Bridge reports optimization information stored with each attachment. It does not optimize images or change the optimizer’s saved settings.', 'media-bridge-for-etch' ); ?></p>
+			<div class="uplink-mbe-docs-callout">
+				<h3><a href="<?php echo esc_url( 'https://r.freemius.com/21431/2169296/' ); ?>" target="_blank" rel="sponsored noopener noreferrer">Cimo</a></h3>
+				<p><?php esc_html_e( 'When Cimo records optimization data, Media Bridge can show the full-size result and, for bulk optimization, the combined result for the main image and generated image sizes.', 'media-bridge-for-etch' ); ?></p>
+				<p><?php esc_html_e( 'When Cimo is active, the Upload screen includes a Keep originals switch. It is off by default and applies to files chosen while enabled, allowing the original file and its embedded EXIF data to reach WordPress.', 'media-bridge-for-etch' ); ?></p>
+				<p><?php esc_html_e( 'Cimo documents AVIF output support and an output-format selector. Whether those options are available depends on the installed Cimo version and its settings.', 'media-bridge-for-etch' ); ?> <a href="<?php echo esc_url( 'https://docs.wpcimo.com/article/781-avif-support' ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Read Cimo’s AVIF documentation', 'media-bridge-for-etch' ); ?></a>.</p>
+			</div>
+			<div class="uplink-mbe-docs-callout">
+				<h3><a href="<?php echo esc_url( 'https://etchwp.com/?aff=77d60d8c' ); ?>" target="_blank" rel="sponsored noopener noreferrer">Etch</a></h3>
+				<p><?php esc_html_e( 'Media Bridge can report optimization events performed through Etch when they occur while Media Bridge is active. Older optimization activity cannot be identified reliably when the attachment contains no retained optimization record.', 'media-bridge-for-etch' ); ?></p>
+			</div>
+			<p class="description"><?php esc_html_e( 'The Cimo and Etch links are affiliate links. Stephen Walker may receive a commission from a qualifying purchase at no additional cost to you.', 'media-bridge-for-etch' ); ?></p>
 		</section>
 		<?php
 	}

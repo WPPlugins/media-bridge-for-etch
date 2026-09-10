@@ -5,6 +5,316 @@
 	if ( ! config || ! wp?.media?.view?.MediaFrame?.Select ) {
 		return;
 	}
+	const cimoBypassFrames = new WeakMap();
+	const uploadWorkspaceFrames = new WeakMap();
+
+	function formatBytes( bytes ) {
+		const value = Number( bytes ) || 0;
+		if ( value < 1024 ) return `${ value } B`;
+		if ( value < 1024 * 1024 ) return `${ ( value / 1024 ).toFixed( 1 ) } KB`;
+		if ( value < 1024 * 1024 * 1024 ) return `${ ( value / ( 1024 * 1024 ) ).toFixed( 1 ) } MB`;
+		return `${ ( value / ( 1024 * 1024 * 1024 ) ).toFixed( 1 ) } GB`;
+	}
+
+	function formatString( template, values ) {
+		let output = template || '';
+		values.forEach( ( value, index ) => {
+			output = output.replace( `%${ index + 1 }$d`, value ).replace( `%${ index + 1 }$s`, value );
+		} );
+		return output.replace( '%d', values[ 0 ] ?? '' ).replace( '%s', values[ 0 ] ?? '' );
+	}
+
+	function restoreCimoOptimization( frame ) {
+		const state = cimoBypassFrames.get( frame );
+		if ( ! state?.active ) {
+			return;
+		}
+		if ( window.cimoSettings ) {
+			window.cimoSettings.disableOptimization = state.previous;
+		}
+		state.active = false;
+	}
+
+	function setCimoBypass( frame, enabled ) {
+		if ( ! window.cimoSettings ) {
+			return;
+		}
+		let state = cimoBypassFrames.get( frame );
+		if ( ! state ) {
+			state = { active: false, previous: false };
+			cimoBypassFrames.set( frame, state );
+		}
+		if ( enabled && ! state.active ) {
+			state.previous = Boolean( window.cimoSettings.disableOptimization );
+			state.active = true;
+			window.cimoSettings.disableOptimization = true;
+		} else if ( ! enabled ) {
+			restoreCimoOptimization( frame );
+		}
+	}
+
+	function renderUploadWorkspace( frame ) {
+		const $content = frame.$el?.find( '.media-frame-content' );
+		const $uploader = $content?.find( '.uploader-inline' ).first();
+		if ( ! $uploader?.length || $uploader.find( '.uplink-mbe-upload-workspace' ).length ) {
+			return;
+		}
+		const cimoAvailable = Boolean( config.cimoAvailable && window.cimoSettings );
+
+		restoreCimoOptimization( frame );
+		const state = {
+			files: [],
+			keepOriginals: false,
+		};
+		uploadWorkspaceFrames.set( frame, state );
+
+		const inputId = `uplink-mbe-upload-input-${ Math.random().toString( 36 ).slice( 2 ) }`;
+		const helpId = `uplink-mbe-upload-help-${ Math.random().toString( 36 ).slice( 2 ) }`;
+		const $input = $( '<input class="uplink-mbe-upload-input" type="file" multiple />' ).attr( 'id', inputId );
+		const $destination = $( '<select class="uplink-mbe-upload-destination" />' ).append(
+			$( '<option />' ).val( 0 ).text( config.strings.uncategorized )
+		);
+		( config.uploadDestinations || [] ).forEach( ( destination ) => {
+			$destination.append(
+				$( '<option />' )
+					.val( destination.id )
+					.text( `${ '\u00a0'.repeat( Number( destination.depth ) * 3 ) }${ destination.name }` )
+			);
+		} );
+		const initialDestination = Number( frame.uplinkMbeUploadDestinationId ?? frame.uplinkMbeCollectionId ) || 0;
+		$destination.val( String( initialDestination ) );
+		const $newCollection = $( '<button type="button" class="uplink-mbe-upload-new-collection" aria-expanded="false" />' ).text( config.strings.newCollection );
+		const $collectionName = $( '<input type="text" class="uplink-mbe-upload-collection-name" />' ).attr( 'placeholder', config.strings.collectionName );
+		const $collectionParent = $( '<select class="uplink-mbe-upload-collection-parent" />' ).append(
+			$( '<option />' ).val( 0 ).text( config.strings.topLevel )
+		);
+		( config.uploadDestinations || [] ).forEach( ( destination ) => {
+			$collectionParent.append(
+				$( '<option />' )
+					.val( destination.id )
+					.text( `${ '\u00a0'.repeat( Number( destination.depth ) * 3 ) }${ destination.name }` )
+			);
+		} );
+		$collectionParent.val( String( initialDestination ) );
+		const $collectionStatus = $( '<p class="uplink-mbe-upload-collection-status" aria-live="polite" />' );
+		const $collectionForm = $( '<form class="uplink-mbe-upload-collection-form" hidden />' ).append(
+			$( '<label />' ).append( $( '<span />' ).text( config.strings.collectionName ), $collectionName ),
+			$( '<label />' ).append( $( '<span />' ).text( config.strings.parentCollection ), $collectionParent ),
+			$( '<div class="uplink-mbe-upload-collection-actions" />' ).append(
+				$( '<button type="button" class="button uplink-mbe-upload-collection-cancel" />' ).text( config.strings.cancelUpload ),
+				$( '<button type="submit" class="button button-primary" />' ).text( config.strings.createCollection )
+			),
+			$collectionStatus
+		);
+
+		const $list = $( '<div class="uplink-mbe-upload-list" role="list" />' );
+		const $summary = $( '<p class="uplink-mbe-upload-summary" aria-live="polite" />' );
+		const $clear = $( '<button type="button" class="uplink-mbe-upload-clear" />' ).text( config.strings.clearFiles );
+		const $upload = $( '<button type="button" class="button button-primary uplink-mbe-upload-submit" disabled />' );
+		const $keep = $( '<input type="checkbox" />' );
+		const $helpButton = $( '<button type="button" class="uplink-mbe-upload-help" aria-expanded="false" />' )
+			.text( 'i' )
+			.attr( { 'aria-controls': helpId, 'aria-describedby': helpId, 'aria-label': config.strings.keepOriginalsHelp } );
+		const $helpPopover = $( '<div class="uplink-mbe-upload-help-popover" role="tooltip" hidden />' )
+			.attr( 'id', helpId )
+			.text( config.strings.keepOriginalsHelp );
+		const $keepControl = $( '<div class="uplink-mbe-upload-keep" />' ).append(
+			$( '<label />' ).append( $keep, $( '<span aria-hidden="true" class="uplink-mbe-upload-switch" />' ), $( '<span />' ).text( config.strings.keepOriginals ) ),
+			$( '<span class="uplink-mbe-upload-help-wrap" />' ).append( $helpButton, $helpPopover )
+		);
+		const uploadIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v5h14v-5"/></svg>';
+		const folderIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h6l2 2h10v9.5H3z"/></svg>';
+		const fileIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 14l2-2 4 4M14.5 12.5l.01 0"/></svg>';
+		const removeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3m-8 0 1 14h8l1-14M10 11v6m4-6v6"/></svg>';
+
+		const $dropzone = $( '<div class="uplink-mbe-upload-dropzone" />' ).append(
+			$input,
+			$( '<span class="uplink-mbe-upload-drop-icon" />' ).html( uploadIcon ),
+			$( '<strong />' ).text( config.strings.dropFiles ),
+			$( '<span class="uplink-mbe-upload-limits" />' ).text( `${ config.strings.acceptedFiles } · ${ config.maxUploadSize } ${ config.strings.perFile }` ),
+			$( '<label class="button uplink-mbe-upload-choose" />' ).attr( 'for', inputId ).text( config.strings.chooseFiles )
+		);
+		const $workspace = $( '<section class="uplink-mbe-upload-workspace" />' ).append(
+			$( '<header class="uplink-mbe-upload-header" />' ).append(
+				$( '<div class="uplink-mbe-upload-header-content" />' ).append(
+					$( '<h2 />' ).text( config.strings.uploadHeading ),
+					$( '<p />' ).text( config.strings.uploadInstructions ),
+					cimoAvailable ? $keepControl : null
+				),
+				$( '<span class="uplink-mbe-upload-max" />' ).text( `${ config.maxUploadSize } max` )
+			),
+			$( '<div class="uplink-mbe-upload-body" />' ).append(
+				$( '<div class="uplink-mbe-upload-destination-heading" />' ).append(
+					$( '<label />' ).attr( 'for', `${ inputId }-destination` ).text( config.strings.destination ),
+					config.canManageCollections ? $newCollection : null
+				),
+				$( '<div class="uplink-mbe-upload-destination-control" />' ).append( $( '<span class="uplink-mbe-upload-folder-icon" />' ).html( folderIcon ), $destination.attr( 'id', `${ inputId }-destination` ) ),
+				config.canManageCollections ? $collectionForm : null,
+				$dropzone,
+				$( '<div class="uplink-mbe-upload-queue-heading" />' ).append( $summary, $clear ),
+				$list
+			),
+			$( '<footer class="uplink-mbe-upload-footer" />' ).append(
+				$( '<div class="uplink-mbe-upload-actions" />' ).append(
+					$( '<button type="button" class="button uplink-mbe-upload-cancel" />' ).text( config.strings.cancelUpload ),
+					$upload
+				)
+			)
+		);
+
+		function renderFiles() {
+			$list.empty();
+			let readyCount = 0;
+			let readyBytes = 0;
+			let invalidCount = 0;
+			state.files.forEach( ( file, index ) => {
+				const invalid = Number( file.size ) > Number( config.maxUploadBytes );
+				if ( invalid ) invalidCount += 1;
+				else {
+					readyCount += 1;
+					readyBytes += Number( file.size ) || 0;
+				}
+				const status = invalid ? config.strings.fileOverLimit : ( state.keepOriginals ? config.strings.fileKeptOriginal : ( cimoAvailable ? config.strings.fileWillOptimize : config.strings.fileReady ) );
+				const $item = $( '<div class="uplink-mbe-upload-file" role="listitem" />' ).toggleClass( 'is-invalid', invalid ).append(
+					$( '<span class="uplink-mbe-upload-file-icon" />' ).html( fileIcon ),
+					$( '<span class="uplink-mbe-upload-file-details" />' ).append( $( '<strong />' ).text( file.name ), $( '<span />' ).text( `${ formatBytes( file.size ) } · ${ status }` ) ),
+					$( '<button type="button" class="uplink-mbe-upload-remove" />' ).attr( 'aria-label', formatString( config.strings.removeFile, [ file.name ] ) ).html( removeIcon )
+				);
+				$item.find( '.uplink-mbe-upload-remove' ).on( 'click', () => {
+					state.files.splice( index, 1 );
+					renderFiles();
+				} );
+				$list.append( $item );
+			} );
+
+			if ( state.files.length ) {
+				$summary.text( formatString( config.strings.filesReady, [ readyCount, formatBytes( readyBytes ) ] ) + ( invalidCount ? ` · ${ formatString( config.strings.filesOverLimit, [ invalidCount ] ) }` : '' ) );
+			} else {
+				$summary.text( '' );
+			}
+			$clear.prop( 'hidden', ! state.files.length );
+			$upload.prop( 'disabled', ! readyCount ).text( formatString( config.strings.uploadFiles, [ readyCount ] ) );
+			$keep.prop( 'disabled', Boolean( state.files.length ) );
+			$workspace.toggleClass( 'has-files', Boolean( state.files.length ) );
+		}
+
+		function stageFiles( files ) {
+			Array.from( files || [] ).forEach( ( file ) => {
+				const duplicate = state.files.some( ( queued ) => queued.name === file.name && queued.size === file.size && queued.lastModified === file.lastModified );
+				if ( ! duplicate ) state.files.push( file );
+			} );
+			$input.val( '' );
+			renderFiles();
+		}
+
+		$input.on( 'change', function () {
+			stageFiles( this.files );
+		} );
+		$dropzone.on( 'dragenter dragover', function ( event ) {
+			event.preventDefault();
+			event.stopPropagation();
+			$dropzone.addClass( 'is-dragging' );
+		} ).on( 'dragleave', function ( event ) {
+			event.stopPropagation();
+			if ( ! this.contains( event.relatedTarget ) ) $dropzone.removeClass( 'is-dragging' );
+		} ).on( 'drop', function ( event ) {
+			event.preventDefault();
+			event.stopPropagation();
+			$dropzone.removeClass( 'is-dragging' );
+			stageFiles( event.originalEvent?.dataTransfer?.files );
+		} );
+		$destination.on( 'change', function () {
+			frame.uplinkMbeUploadDestinationId = Number( this.value ) || 0;
+		} );
+		$newCollection.on( 'click', function () {
+			const open = $collectionForm.prop( 'hidden' );
+			$collectionForm.prop( 'hidden', ! open );
+			$newCollection.attr( 'aria-expanded', String( open ) );
+			$collectionStatus.text( '' );
+			if ( open ) {
+				$collectionParent.val( $destination.val() );
+				window.requestAnimationFrame( () => $collectionName.trigger( 'focus' ) );
+			}
+		} );
+		$collectionForm.find( '.uplink-mbe-upload-collection-cancel' ).on( 'click', function () {
+			$collectionForm.prop( 'hidden', true );
+			$newCollection.attr( 'aria-expanded', 'false' ).trigger( 'focus' );
+		} );
+		$collectionForm.on( 'submit', async function ( event ) {
+			event.preventDefault();
+			const name = $collectionName.val().trim();
+			if ( ! name ) {
+				$collectionName.trigger( 'focus' );
+				return;
+			}
+			const $submit = $collectionForm.find( '[type="submit"]' ).prop( 'disabled', true );
+			$collectionStatus.text( '' );
+			try {
+				const parentId = Number( $collectionParent.val() ) || 0;
+				const result = await request( 'uplink_mbe_save_collection', { term_id: 0, name, parent: parentId } );
+				const parent = ( config.uploadDestinations || [] ).find( ( destination ) => Number( destination.id ) === parentId );
+				const created = { id: Number( result.term_id ), name, depth: parent ? Number( parent.depth ) + 1 : 0 };
+				config.uploadDestinations.push( created );
+				const optionText = `${ '\u00a0'.repeat( created.depth * 3 ) }${ created.name }`;
+				$destination.append( $( '<option />' ).val( created.id ).text( optionText ) ).val( String( created.id ) ).trigger( 'change' );
+				$collectionParent.append( $( '<option />' ).val( created.id ).text( optionText ) );
+				$collectionName.val( '' );
+				$collectionStatus.text( config.strings.collectionCreated );
+				window.setTimeout( () => {
+					$collectionForm.prop( 'hidden', true );
+					$newCollection.attr( 'aria-expanded', 'false' ).trigger( 'focus' );
+				}, 700 );
+			} catch ( error ) {
+				$collectionStatus.text( error.message );
+			} finally {
+				$submit.prop( 'disabled', false );
+			}
+		} );
+		$helpButton.on( 'click', function ( event ) {
+			event.stopPropagation();
+			const open = $helpPopover.prop( 'hidden' );
+			$helpPopover.prop( 'hidden', ! open );
+			$helpButton.attr( 'aria-expanded', String( open ) );
+		} );
+		$helpPopover.on( 'click', ( event ) => event.stopPropagation() );
+		$( document ).off( 'click.uplinkMbeUploadHelp' ).on( 'click.uplinkMbeUploadHelp', function ( event ) {
+			if ( ! $( event.target ).closest( '.uplink-mbe-upload-help-wrap' ).length ) {
+				$helpPopover.prop( 'hidden', true );
+				$helpButton.attr( 'aria-expanded', 'false' );
+			}
+		} );
+		$helpButton.on( 'keydown', function ( event ) {
+			if ( 'Escape' === event.key ) {
+				$helpPopover.prop( 'hidden', true );
+				$helpButton.attr( 'aria-expanded', 'false' );
+			}
+		} );
+		$keep.on( 'change', function () {
+			state.keepOriginals = this.checked;
+			setCimoBypass( frame, this.checked );
+			renderFiles();
+		} );
+		$clear.on( 'click', () => {
+			state.files = [];
+			renderFiles();
+		} );
+		$workspace.find( '.uplink-mbe-upload-cancel' ).on( 'click', () => frame.close() );
+		$upload.on( 'click', function () {
+			const files = state.files.filter( ( file ) => Number( file.size ) <= Number( config.maxUploadBytes ) );
+			const uploader = frame.uploader?.uploader?.uploader;
+			if ( ! files.length || ! uploader?.addFile ) return;
+			frame.uplinkMbeUploadDestinationId = Number( $destination.val() ) || 0;
+			frame.uplinkMbeStagedUploadCount = files.length;
+			frame.uplinkMbeCompletedUploadIds = [];
+			$upload.prop( 'disabled', true );
+			uploader.addFile( files );
+		} );
+
+		$uploader.children().attr( 'hidden', true );
+		$uploader.append( $workspace );
+		renderFiles();
+		window.requestAnimationFrame( () => frame.uploader?.refresh?.() );
+	}
 
 	async function request( action, data ) {
 		const body = new FormData();
@@ -69,8 +379,9 @@
 			return;
 		}
 
-		const collection = Number( frame.uplinkMbeCollectionId ) || 0;
-		const shouldAssign = 'collection' === frame.uplinkMbeCollectionFilter && collection;
+		const hasUploadDestination = undefined !== frame.uplinkMbeUploadDestinationId;
+		const collection = hasUploadDestination ? Number( frame.uplinkMbeUploadDestinationId ) || 0 : Number( frame.uplinkMbeCollectionId ) || 0;
+		const shouldAssign = hasUploadDestination ? Boolean( collection ) : 'collection' === frame.uplinkMbeCollectionFilter && collection;
 		try {
 			if ( shouldAssign ) {
 				await request( 'uplink_mbe_assign_media', {
@@ -107,7 +418,7 @@
 	const CollectionsView = wp.media.View.extend( {
 		className: 'uplink-mbe-modal-browser',
 
-		events: {
+			events: {
 			'click .uplink-mbe-modal-collection-toggle': 'toggleCollection',
 			'click .uplink-mbe-modal-collection': 'selectCollection',
 			'click .uplink-mbe-modal-select': 'toggleAttachment',
@@ -121,6 +432,10 @@
 			'keydown .uplink-mbe-modal-inspector-tab': 'navigateInspectorTabs',
 			'change .uplink-mbe-modal-inspector-decorative': 'toggleDecorative',
 			'submit .uplink-mbe-modal-search': 'searchMedia',
+			'input #uplink-mbe-modal-search-input': 'scheduleSearch',
+			'compositionstart #uplink-mbe-modal-search-input': 'startSearchComposition',
+			'compositionend #uplink-mbe-modal-search-input': 'endSearchComposition',
+			'search #uplink-mbe-modal-search-input': 'searchMedia',
 			'change .uplink-mbe-modal-type-filter': 'changeTypeFilter',
 			'change [data-uplink-mbe-filter]': 'changeAdvancedFilter',
 			'click .uplink-mbe-modal-filter-toggle': 'toggleFilterPanel',
@@ -138,6 +453,8 @@
 			this.collection = { _requery: () => this.resetAndFetch() };
 			this.controller.uplinkMbeCollectionsView = this;
 			this.search = '';
+			this.searchTimer = null;
+			this.searchComposing = false;
 			this.page = 1;
 			this.pages = 1;
 			this.media = [];
@@ -148,6 +465,7 @@
 			this.mimeSubtype = '';
 			this.uploadedBy = '';
 			this.attachmentStatus = '';
+			this.optimizationStatus = '';
 			this.uploadedFrom = '';
 			this.uploadedTo = '';
 			this.widthMin = '';
@@ -214,6 +532,7 @@
 			this.$mimeFilter = $( '<select data-uplink-mbe-filter="mimeSubtype" />' );
 			this.$uploaderFilter = $( '<select data-uplink-mbe-filter="uploadedBy" />' );
 			this.$attachmentStatusFilter = $( '<select data-uplink-mbe-filter="attachmentStatus" />' ).append( $( '<option />' ).val( '' ).text( config.strings.all ), $( '<option />' ).val( 'attached' ).text( config.strings.attached ), $( '<option />' ).val( 'unattached' ).text( config.strings.unattached ) );
+			this.$optimizationStatusFilter = config.optimizationAvailable ? $( '<select data-uplink-mbe-filter="optimizationStatus" />' ).append( $( '<option />' ).val( '' ).text( config.strings.all ), $( '<option />' ).val( 'optimized' ).text( config.strings.cimoOptimized ), $( '<option />' ).val( 'not_optimized' ).text( config.strings.cimoNotOptimized ) ) : null;
 			this.$uploadedFromFilter = $( '<input type="date" data-uplink-mbe-filter="uploadedFrom" />' );
 			this.$uploadedToFilter = $( '<input type="date" data-uplink-mbe-filter="uploadedTo" />' );
 			this.$missingAltFilter = $( '<input type="checkbox" data-uplink-mbe-filter="missingAlt" />' );
@@ -222,6 +541,7 @@
 				filterField( config.strings.mimeSubtype, this.$mimeFilter ),
 				filterField( config.strings.uploadedBy, this.$uploaderFilter ),
 				filterField( config.strings.attachmentStatus, this.$attachmentStatusFilter ),
+				...( this.$optimizationStatusFilter ? [ filterField( config.strings.optimizationStatus, this.$optimizationStatusFilter ) ] : [] ),
 				filterField( config.strings.uploadedFrom, this.$uploadedFromFilter ),
 				filterField( config.strings.uploadedTo, this.$uploadedToFilter ),
 				rangeField( config.strings.widthPixels, 'width' ),
@@ -246,9 +566,9 @@
 			this.$loading = $( '<p class="uplink-mbe-modal-scroll-status" aria-live="polite" />' );
 			this.$results = $( '<main class="uplink-mbe-modal-results" />' ).append( this.$grid, this.$loading );
 			this.$results.on( 'scroll.uplinkMbe', () => this.maybeLoadMore() );
-			this.$inspector = $( '<aside id="uplink-mbe-modal-asset-inspector" class="uplink-mbe-modal-inspector" hidden />' );
+			this.$inspector = $( '<aside id="uplink-mbe-modal-asset-inspector" class="uplink-mbe-modal-inspector" aria-labelledby="uplink-mbe-modal-inspector-heading" hidden />' );
 			this.$inspectorHeader = $( '<header class="uplink-mbe-modal-inspector-header" />' ).append(
-				$( '<strong />' ).text( config.strings.attachmentDetails ),
+				$( '<h3 id="uplink-mbe-modal-inspector-heading" />' ).text( config.strings.attachmentDetails ),
 				$( '<span class="uplink-mbe-modal-inspector-position" />' ),
 				$( '<button type="button" class="uplink-mbe-modal-inspector-nav uplink-mbe-modal-inspector-previous" />' ).attr( 'aria-label', config.strings.previousAttachment ).text( '‹' ),
 				$( '<button type="button" class="uplink-mbe-modal-inspector-nav uplink-mbe-modal-inspector-next" />' ).attr( 'aria-label', config.strings.nextAttachment ).text( '›' ),
@@ -268,7 +588,8 @@
 			this.$inspectorDetailsTab = $( '<button type="button" id="uplink-mbe-modal-inspector-details-tab" class="uplink-mbe-modal-inspector-tab" role="tab" data-tab="details" aria-controls="uplink-mbe-modal-inspector-details-panel" />' ).text( config.strings.details );
 			this.$inspectorFileTab = $( '<button type="button" id="uplink-mbe-modal-inspector-file-tab" class="uplink-mbe-modal-inspector-tab" role="tab" data-tab="file" aria-controls="uplink-mbe-modal-inspector-file-panel" />' ).text( config.strings.fileInfo );
 			this.$inspectorExifTab = $( '<button type="button" id="uplink-mbe-modal-inspector-exif-tab" class="uplink-mbe-modal-inspector-tab" role="tab" data-tab="exif" aria-controls="uplink-mbe-modal-inspector-exif-panel" />' ).text( config.strings.exif );
-			this.$inspectorTabs.append( this.$inspectorDetailsTab, this.$inspectorFileTab, this.$inspectorExifTab );
+			this.$inspectorOptimizationTab = $( '<button type="button" id="uplink-mbe-modal-inspector-optimization-tab" class="uplink-mbe-modal-inspector-tab" role="tab" data-tab="optimization" aria-controls="uplink-mbe-modal-inspector-optimization-panel" />' ).text( config.strings.optimization );
+			this.$inspectorTabs.append( this.$inspectorDetailsTab, this.$inspectorFileTab, this.$inspectorExifTab, this.$inspectorOptimizationTab );
 			this.$inspectorDetailsPanel = $( '<div id="uplink-mbe-modal-inspector-details-panel" class="uplink-mbe-modal-inspector-panel uplink-mbe-modal-inspector-details-panel" role="tabpanel" aria-labelledby="uplink-mbe-modal-inspector-details-tab" />' ).append(
 				$( '<div class="uplink-mbe-modal-inspector-file-name" />' ).append(
 					$( '<span />' ).text( config.strings.fileName ),
@@ -286,6 +607,8 @@
 			);
 			this.$inspectorExifList = $( '<dl class="uplink-mbe-modal-inspector-data-list" />' );
 			this.$inspectorExifPanel = $( '<div id="uplink-mbe-modal-inspector-exif-panel" class="uplink-mbe-modal-inspector-panel" role="tabpanel" aria-labelledby="uplink-mbe-modal-inspector-exif-tab" hidden />' ).append( this.$inspectorExifList );
+			this.$inspectorOptimizationList = $( '<div class="uplink-mbe-modal-optimization-groups" />' );
+			this.$inspectorOptimizationPanel = $( '<div id="uplink-mbe-modal-inspector-optimization-panel" class="uplink-mbe-modal-inspector-panel uplink-mbe-modal-inspector-metadata-panel" role="tabpanel" aria-labelledby="uplink-mbe-modal-inspector-optimization-tab" hidden />' ).append( this.$inspectorOptimizationList );
 			this.$inspector.append(
 				this.$inspectorHeader,
 				this.$inspectorPreview,
@@ -294,6 +617,7 @@
 					this.$inspectorDetailsPanel,
 					this.$inspectorFilePanel,
 					this.$inspectorExifPanel,
+					this.$inspectorOptimizationPanel,
 					this.$inspectorNotice,
 					$( '<div class="uplink-mbe-modal-inspector-actions" />' ).append(
 						$( '<button type="button" class="button uplink-mbe-modal-inspector-save" />' ).text( config.strings.saveChanges ),
@@ -315,6 +639,7 @@
 		},
 
 		remove() {
+			window.clearTimeout( this.searchTimer );
 			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-collections-active uplink-mbe-has-selection' );
 			return wp.media.View.prototype.remove.apply( this, arguments );
 		},
@@ -333,11 +658,17 @@
 
 		setInspectorTab( requestedTab, moveFocus = false ) {
 			const exifAvailable = ! this.$inspectorExifTab.prop( 'hidden' );
-			const activeTab = 'file' === requestedTab || ( 'exif' === requestedTab && exifAvailable ) ? requestedTab : 'details';
+			const optimizationAvailable = ! this.$inspectorOptimizationTab.prop( 'hidden' );
+			const activeTab = 'file' === requestedTab
+				|| ( 'exif' === requestedTab && exifAvailable )
+				|| ( 'optimization' === requestedTab && optimizationAvailable )
+				? requestedTab
+				: 'details';
 			const tabs = [
 				[ 'details', this.$inspectorDetailsTab, this.$inspectorDetailsPanel ],
 				[ 'file', this.$inspectorFileTab, this.$inspectorFilePanel ],
 				[ 'exif', this.$inspectorExifTab, this.$inspectorExifPanel ],
+				[ 'optimization', this.$inspectorOptimizationTab, this.$inspectorOptimizationPanel ],
 			];
 
 			tabs.forEach( ( [ name, $tab, $panel ] ) => {
@@ -397,6 +728,7 @@
 					mime_subtype: this.mimeSubtype,
 					uploaded_by: this.uploadedBy,
 					attachment_status: this.attachmentStatus,
+					optimization_status: this.optimizationStatus,
 					uploaded_from: this.uploadedFrom,
 					uploaded_to: this.uploadedTo,
 					width_min: this.widthMin,
@@ -444,6 +776,7 @@
 			this.uploaders.forEach( ( item ) => this.$uploaderFilter.append( $( '<option />' ).val( String( item.value ) ).text( item.label ) ) );
 			this.$uploaderFilter.val( String( this.uploadedBy ) );
 			this.$attachmentStatusFilter.val( this.attachmentStatus );
+			if ( this.$optimizationStatusFilter ) this.$optimizationStatusFilter.val( this.optimizationStatus );
 			this.$uploadedFromFilter.val( this.uploadedFrom );
 			this.$uploadedToFilter.val( this.uploadedTo );
 			this.$widthMinFilter.val( this.widthMin );
@@ -460,7 +793,7 @@
 		},
 
 		activeFilterCount() {
-			return [ this.mediaType, this.mimeSubtype, this.uploadedBy, this.attachmentStatus, this.uploadedFrom, this.uploadedTo, this.widthMin || this.widthMax, this.heightMin || this.heightMax, this.fileSizeMin || this.fileSizeMax, this.missingAlt ].filter( Boolean ).length;
+			return [ this.mediaType, this.mimeSubtype, this.uploadedBy, this.attachmentStatus, this.optimizationStatus, this.uploadedFrom, this.uploadedTo, this.widthMin || this.widthMax, this.heightMin || this.heightMax, this.fileSizeMin || this.fileSizeMax, this.missingAlt ].filter( Boolean ).length;
 		},
 
 		renderCollections() {
@@ -617,6 +950,13 @@
 							.append( $( '<img alt="" aria-hidden="true" />' ).attr( 'src', config.exifIconUrl ) )
 					);
 				}
+				if ( media.optimization?.optimized ) {
+					footer.append(
+						$( '<span class="uplink-mbe-modal-optimization-status" role="img" />' )
+							.attr( { 'aria-label': config.strings.optimizedLabel, title: media.optimization.summary || config.strings.optimizedLabel } )
+							.append( $( '<img alt="" aria-hidden="true" />' ).attr( 'src', config.optimizationIconUrl ) )
+					);
+				}
 				const selectButton = $( '<button type="button" class="uplink-mbe-modal-select" />' ).attr( {
 					'data-id': media.id,
 					'aria-label': label,
@@ -677,6 +1017,22 @@
 				row( config.strings.collections, collectionNames.join( ', ' ) || config.strings.uncategorized ),
 				row( config.strings.attachmentId, media.id )
 			);
+			const optimization = media.optimization?.details || [];
+			this.$inspectorOptimizationList.empty();
+			let $optimizationList = null;
+			optimization.forEach( ( item ) => {
+				if ( item.section || ! $optimizationList ) {
+					$optimizationList = $( '<dl class="uplink-mbe-modal-inspector-data-list" />' );
+					this.$inspectorOptimizationList.append(
+						$( '<section class="uplink-mbe-modal-optimization-group" />' ).append(
+							$( '<h4 />' ).text( item.section || config.strings.optimization ),
+							$optimizationList
+						)
+					);
+				}
+				$optimizationList.append( row( item.label, item.value ) );
+			} );
+			this.$inspectorOptimizationTab.prop( 'hidden', ! optimization.length );
 			const exif = Array.isArray( media.exif ) ? media.exif : [];
 			this.$inspectorExifList.empty();
 			exif.forEach( ( item ) => this.$inspectorExifList.append( row( item.label, item.value ) ) );
@@ -776,11 +1132,30 @@
 		},
 
 		searchMedia( event ) {
-			event.preventDefault();
-			this.search = this.$( '#uplink-mbe-modal-search-input' ).val().trim();
+			event?.preventDefault();
+			window.clearTimeout( this.searchTimer );
+			const search = this.$( '#uplink-mbe-modal-search-input' ).val().trim();
+			if ( search === this.search ) return;
+			this.search = search;
 			this.page = 1;
 			this.media = [];
 			this.fetchMedia( false );
+		},
+
+		scheduleSearch() {
+			if ( this.searchComposing ) return;
+			window.clearTimeout( this.searchTimer );
+			this.searchTimer = window.setTimeout( () => this.searchMedia(), 350 );
+		},
+
+		startSearchComposition() {
+			this.searchComposing = true;
+			window.clearTimeout( this.searchTimer );
+		},
+
+		endSearchComposition() {
+			this.searchComposing = false;
+			this.scheduleSearch();
 		},
 
 		changeTypeFilter( event ) {
@@ -811,6 +1186,7 @@
 			this.mimeSubtype = '';
 			this.uploadedBy = '';
 			this.attachmentStatus = '';
+			this.optimizationStatus = '';
 			this.uploadedFrom = '';
 			this.uploadedTo = '';
 			this.widthMin = '';
@@ -894,6 +1270,7 @@
 			this.mimeSubtype = '';
 			this.uploadedBy = '';
 			this.attachmentStatus = '';
+			this.optimizationStatus = '';
 			this.uploadedFrom = '';
 			this.uploadedTo = '';
 			this.widthMin = '';
@@ -932,6 +1309,13 @@
 			originalBindHandlers.apply( this, arguments );
 			this.on( 'open', function () {
 				applyFrameTheme( this );
+				window.requestAnimationFrame( () => renderUploadWorkspace( this ) );
+			}, this );
+			this.on( 'content:render:upload', function () {
+				window.requestAnimationFrame( () => renderUploadWorkspace( this ) );
+			}, this );
+			this.on( 'close', function () {
+				restoreCimoOptimization( this );
 			}, this );
 			this.listenTo( wp.Uploader.queue, 'add', function ( attachment ) {
 				watchUpload( this, attachment );

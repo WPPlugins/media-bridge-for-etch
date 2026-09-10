@@ -759,7 +759,7 @@ body.media_page_etch-collections #wpfooter {
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
 	gap: 24px;
-	margin: 18px 0;
+	margin-block-end: 1rem;
 }
 
 .uplink-mbe-native-title-group {
@@ -1170,8 +1170,14 @@ body.media_page_etch-collections #wpfooter {
 	border-radius: 5px;
 	background: var(--mbe-surface-muted);
 	color: var(--mbe-muted);
+	text-decoration: none;
 	cursor: pointer;
 	transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.uplink-mbe-icon-button:hover,
+.uplink-mbe-icon-button:focus-visible {
+	text-decoration: none;
 }
 
 .uplink-mbe-icon-button svg,
@@ -1311,11 +1317,37 @@ body.media_page_etch-collections #wpfooter {
 }
 
 .uplink-mbe-native-sidebar h2 {
-	margin: 0 8px 12px;
+	margin: 0;
 	font-size: 14px;
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 	color: var(--mbe-guide-text);
+}
+
+.uplink-mbe-collection-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin: 0 4px 12px 8px;
+}
+
+.uplink-mbe-collection-heading-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.uplink-mbe-collection-heading-actions .uplink-mbe-icon-button {
+	width: 34px;
+	height: 34px;
+	padding: 6px;
+	border-radius: 5px;
+}
+
+.uplink-mbe-collection-heading-actions .uplink-mbe-icon-button svg {
+	width: 18px;
+	height: 18px;
 }
 
 .uplink-mbe-special-collections {
@@ -2156,6 +2188,19 @@ body.media_page_etch-collections #wpfooter {
 	line-height: 1;
 }
 
+.uplink-mbe-optimization-status {
+	display: grid;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+	background: transparent;
+}
+
+.uplink-mbe-optimization-status img {
+	width: 16px;
+	height: 16px;
+}
+
 .uplink-mbe-media-title,
 .uplink-mbe-media-filename {
 	overflow: hidden;
@@ -2554,7 +2599,7 @@ body.media_page_etch-collections #wpfooter {
 	text-transform: uppercase;
 }
 
-.uplink-mbe-attachment-info h2 {
+.uplink-mbe-attachment-info h3 {
 	margin-bottom: 4px;
 	word-break: break-word;
 }
@@ -2663,6 +2708,53 @@ body.media_page_etch-collections #wpfooter {
 	overflow-wrap: anywhere;
 }
 
+.uplink-mbe-optimization-groups {
+	display: grid;
+	gap: 20px;
+}
+
+.uplink-mbe-optimization-group {
+	overflow: hidden;
+	border: 1px solid var(--mbe-soft-border);
+	border-inline-start: 2px solid color-mix(in srgb, var(--mbe-muted) 45%, var(--mbe-surface));
+	border-radius: 4px;
+	background: var(--mbe-surface);
+}
+
+.uplink-mbe-optimization-group:first-child {
+	border-inline-start-color: color-mix(in srgb, var(--mbe-accent) 55%, var(--mbe-surface));
+}
+
+.uplink-mbe-optimization-group h4 {
+	margin: 0;
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--mbe-soft-border);
+	background: var(--mbe-surface-muted);
+	color: var(--mbe-text);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: .06em;
+	text-transform: uppercase;
+}
+
+.uplink-mbe-optimization-group:first-child h4 {
+	background: var(--mbe-surface-muted);
+	color: var(--mbe-accent-text);
+}
+
+.uplink-mbe-optimization-group .uplink-mbe-attachment-data-list {
+	padding: 4px 16px 8px;
+	background: var(--mbe-surface);
+}
+
+.uplink-mbe-optimization-group .uplink-mbe-attachment-data-list > div:first-child {
+	padding-top: 10px;
+}
+
+.uplink-mbe-optimization-group .uplink-mbe-attachment-data-list > div:last-child {
+	padding-bottom: 10px;
+}
+
 .uplink-mbe-attachment-data-list .uplink-mbe-attachment-path-row {
 	justify-content: flex-end;
 }
@@ -2677,19 +2769,16 @@ body.media_page_etch-collections #wpfooter {
 }
 
 .uplink-mbe-attachment-metadata-tabs {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	display: flex;
 	border: 1px solid var(--mbe-border);
 	border-radius: 5px 5px 0 0;
 	background: var(--mbe-surface-muted);
 	overflow: hidden;
 }
 
-.uplink-mbe-attachment-metadata-tabs:has(#uplink-mbe-attachment-exif-tab[hidden]) {
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .uplink-mbe-attachment-metadata-tabs button {
+	flex: 1 1 0;
+	min-width: 0;
 	min-height: 42px;
 	padding: 7px 10px;
 	border: 0;
@@ -3027,6 +3116,7 @@ body.uplink-mbe-modal-open {
 
 .uplink-mbe-native-wrap.uplink-mbe-theme-dark .uplink-mbe-alt-status img,
 .uplink-mbe-native-wrap.uplink-mbe-theme-dark .uplink-mbe-exif-status img,
+.uplink-mbe-native-wrap.uplink-mbe-theme-dark .uplink-mbe-optimization-status img,
 .uplink-mbe-native-wrap.uplink-mbe-theme-dark .uplink-mbe-alt-legend img {
 	filter: invert(1);
 }
@@ -3098,6 +3188,7 @@ body.uplink-mbe-modal-open {
 
 	.uplink-mbe-native-wrap.uplink-mbe-theme-auto .uplink-mbe-alt-status img,
 	.uplink-mbe-native-wrap.uplink-mbe-theme-auto .uplink-mbe-exif-status img,
+	.uplink-mbe-native-wrap.uplink-mbe-theme-auto .uplink-mbe-optimization-status img,
 	.uplink-mbe-native-wrap.uplink-mbe-theme-auto .uplink-mbe-alt-legend img {
 		filter: invert(1);
 	}
@@ -3369,7 +3460,7 @@ body.uplink-mbe-modal-open {
 	overflow-y: auto;
 }
 
-.uplink-mbe-attachment-inspector .uplink-mbe-attachment-info h2 {
+.uplink-mbe-attachment-inspector .uplink-mbe-attachment-info h3 {
 	margin: 0 0 4px;
 	font-size: 16px;
 }
@@ -3382,6 +3473,16 @@ body.uplink-mbe-modal-open {
 	border-color: var(--mbe-control-border);
 	background: var(--mbe-control);
 	color: var(--mbe-text);
+}
+
+.uplink-mbe-attachment-fields textarea {
+	min-block-size: 4.75rem;
+	line-height: 1.45;
+	resize: vertical;
+}
+
+#uplink-mbe-attachment-description {
+	min-block-size: 6.5rem;
 }
 
 .uplink-mbe-attachment-fields {
@@ -3409,6 +3510,103 @@ body.uplink-mbe-modal-open {
 
 .uplink-mbe-attachment-fields textarea:disabled {
 	opacity: .55;
+}
+
+.uplink-mbe-attachment-collection-assignment {
+	display: grid;
+	gap: 10px;
+	min-width: 0;
+	margin: 18px 0 0;
+	padding: 16px;
+	border: 1px solid var(--mbe-border);
+	border-radius: 6px;
+}
+
+.uplink-mbe-attachment-collection-assignment legend {
+	padding: 0 6px;
+	color: var(--mbe-text);
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+}
+
+#uplink-mbe-attachment-collection-options {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 3px;
+}
+
+.uplink-mbe-attachment-collection-group,
+.uplink-mbe-attachment-collection-children {
+	display: grid;
+	gap: 3px;
+}
+
+.uplink-mbe-attachment-collection-group.has-children {
+	padding: 0;
+}
+
+.uplink-mbe-attachment-collection-option.has-children {
+	font-weight: 700;
+}
+
+.uplink-mbe-attachment-collection-children {
+	grid-template-columns: minmax(0, 1fr);
+	margin-inline-start: 15px;
+	padding-inline-start: 12px;
+	border-inline-start: 1px solid var(--mbe-border);
+}
+
+.uplink-mbe-attachment-collection-children-label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.uplink-mbe-attachment-collection-option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 7px 8px;
+	border-radius: 4px;
+	color: var(--mbe-text);
+	cursor: pointer;
+}
+
+.uplink-mbe-attachment-collection-option:hover {
+	background: var(--mbe-accent-soft);
+}
+
+.uplink-mbe-attachment-collection-option.is-child {
+	position: relative;
+}
+
+.uplink-mbe-attachment-collection-option.is-child::before {
+	position: absolute;
+	inset-inline-start: -13px;
+	top: 50%;
+	width: 10px;
+	border-top: 1px solid var(--mbe-border);
+	content: "";
+}
+
+.uplink-mbe-attachment-collection-option input {
+	margin: 0;
+	accent-color: var(--mbe-accent);
+}
+
+.uplink-mbe-attachment-collection-assignment > p {
+	margin: 0;
+	color: var(--mbe-muted);
+	font-size: 11px;
 }
 
 .uplink-mbe-attachment-inspector.is-expanded {
@@ -3462,9 +3660,48 @@ body.uplink-mbe-modal-open {
 	}
 
 	.uplink-mbe-attachment-inspector.is-expanded .uplink-mbe-attachment-preview-wrap {
-		flex: 0 0 min(38vh, 340px);
+		flex: 0 1 min(28vh, 260px);
+		min-height: 160px;
+		padding: 12px 12px 0;
 		border-right: 0;
 		border-bottom: 1px solid var(--mbe-border);
+	}
+
+	.uplink-mbe-attachment-inspector.is-expanded .uplink-mbe-attachment-preview {
+		min-height: 150px;
+	}
+
+	.uplink-mbe-attachment-inspector.is-expanded .uplink-mbe-attachment-info {
+		padding: 14px;
+	}
+}
+
+@media (max-width: 520px) {
+	.uplink-mbe-attachment-header {
+		padding: 0 12px;
+	}
+
+	.uplink-mbe-attachment-metadata-tabs button {
+		padding-inline: 6px;
+		font-size: 11px;
+	}
+
+	.uplink-mbe-attachment-data-list > div {
+		grid-template-columns: 1fr;
+		gap: 4px;
+	}
+
+	.uplink-mbe-attachment-data-list dd,
+	.uplink-mbe-attachment-data-list .uplink-mbe-attachment-path-row code {
+		text-align: left;
+	}
+
+	.uplink-mbe-attachment-data-list .uplink-mbe-attachment-path-row {
+		justify-content: flex-start;
+	}
+
+	.uplink-mbe-optimization-groups {
+		gap: 14px;
 	}
 }
 
