@@ -24,6 +24,18 @@
 		return output.replace( '%d', values[ 0 ] ?? '' ).replace( '%s', values[ 0 ] ?? '' );
 	}
 
+	function currentFeaturedImageId() {
+		try {
+			const editorStore = wp?.data?.select?.( 'core/editor' );
+			if ( 'function' === typeof editorStore?.getEditedPostAttribute ) {
+				return Number( editorStore.getEditedPostAttribute( 'featured_media' ) ) || 0;
+			}
+		} catch ( error ) {
+			// The data store is not present in every WordPress editor context.
+		}
+		return null;
+	}
+
 	function restoreCimoOptimization( frame ) {
 		const state = cimoBypassFrames.get( frame );
 		if ( ! state?.active ) {
@@ -421,6 +433,7 @@
 			events: {
 			'click .uplink-mbe-modal-collection-toggle': 'toggleCollection',
 			'click .uplink-mbe-modal-collection': 'selectCollection',
+			'click .uplink-mbe-modal-view-button': 'changeView',
 			'click .uplink-mbe-modal-select': 'toggleAttachment',
 			'click .uplink-mbe-modal-item': 'inspectAttachment',
 			'click .uplink-mbe-modal-inspector-close': 'closeInspector',
@@ -481,10 +494,20 @@
 			this.inspectedId = 0;
 			this.inspectorTab = 'details';
 			this.pendingSelectionId = 0;
+			this.view = 'grid';
+			try {
+				const savedView = window.localStorage.getItem( 'uplinkMbeView' );
+				if ( [ 'list', 'grid', 'masonry' ].includes( savedView ) ) {
+					this.view = savedView;
+				}
+			} catch ( error ) {
+				// Storage may be unavailable in privacy-restricted browsers.
+			}
 
 			const library = this.controller.state().get( 'library' );
 			const type = library?.props?.get( 'type' );
-			this.mediaType = 'string' === typeof type ? type : '';
+			this.requiredMediaType = 'featured-image' === this.controller.state()?.get( 'id' ) ? 'image' : '';
+			this.mediaType = this.requiredMediaType || ( 'string' === typeof type ? type : '' );
 			if ( this.selection ) {
 				this.listenTo( this.selection, 'add remove', this.updateSelected );
 				this.listenTo( this.selection, 'reset', this.handleExternalSelection );
@@ -530,6 +553,7 @@
 				[ 'video', config.strings.video ],
 				[ 'application', config.strings.documents ],
 			].forEach( ( option ) => this.$typeFilter.append( $( '<option />' ).val( option[ 0 ] ).text( option[ 1 ] ) ) );
+			this.$typeFilter.prop( 'disabled', Boolean( this.requiredMediaType ) );
 			this.$mimeFilter = $( '<select data-uplink-mbe-filter="mimeSubtype" />' );
 			this.$uploaderFilter = $( '<select data-uplink-mbe-filter="uploadedBy" />' );
 			this.$attachmentStatusFilter = $( '<select data-uplink-mbe-filter="attachmentStatus" />' ).append( $( '<option />' ).val( '' ).text( config.strings.all ), $( '<option />' ).val( 'attached' ).text( config.strings.attached ), $( '<option />' ).val( 'unattached' ).text( config.strings.unattached ) );
@@ -556,14 +580,32 @@
 			const form = $( '<form class="uplink-mbe-modal-search" role="search" />' );
 			form.append(
 				$( '<label class="screen-reader-text" for="uplink-mbe-modal-search-input" />' ).text( config.strings.searchLabel ),
-				$( '<input id="uplink-mbe-modal-search-input" type="search" />' ).attr( 'placeholder', `${ config.strings.search }…` ),
-				$( '<button type="submit" class="button" />' ).text( config.strings.search )
+				$( '<input id="uplink-mbe-modal-search-input" type="search" />' ).attr( 'placeholder', config.strings.searchPlaceholder ),
+				$( '<button type="submit" class="button uplink-mbe-modal-search-button" />' )
+					.attr( { 'aria-label': config.strings.search, title: config.strings.search } )
+					.html( '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>' )
 			);
-			tools.append( filters, form );
+			const listIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"></path><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg>';
+			const gridIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>';
+			const masonryIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="5" rx="1"></rect><rect x="14" y="3" width="7" height="9" rx="1"></rect><rect x="3" y="11" width="8" height="10" rx="1"></rect><rect x="14" y="15" width="7" height="6" rx="1"></rect></svg>';
+			this.$viewControls = $( '<div class="uplink-mbe-modal-view-controls" role="group" />' ).attr( 'aria-label', config.strings.viewMode );
+			[
+				[ 'list', config.strings.listView, listIcon ],
+				[ 'grid', config.strings.gridView, gridIcon ],
+				[ 'masonry', config.strings.masonryView, masonryIcon ],
+			].forEach( ( [ view, label, icon ] ) => {
+				this.$viewControls.append(
+					$( '<button type="button" class="button uplink-mbe-modal-view-button" />' )
+						.attr( { 'data-view': view, 'aria-label': label, title: label } )
+						.html( icon )
+				);
+			} );
+			tools.append( form, filters, this.$viewControls );
 			header.append( tools );
 
 			this.$collections = $( '<nav class="uplink-mbe-modal-collections" />' ).attr( 'aria-label', config.strings.tab );
 			this.$grid = $( '<div class="uplink-mbe-modal-grid" aria-live="polite" />' );
+			this.renderViewControls();
 			this.$loading = $( '<p class="uplink-mbe-modal-scroll-status" aria-live="polite" />' );
 			this.$results = $( '<main class="uplink-mbe-modal-results" />' ).append( this.$grid, this.$loading );
 			this.$results.on( 'scroll.uplinkMbe', () => this.maybeLoadMore() );
@@ -637,11 +679,19 @@
 			const isFeaturedImage = 'featured-image' === this.controller.state()?.get( 'id' );
 			let selectedAttachment = this.selection?.first();
 			let selectedId = Number( selectedAttachment?.get( 'id' ) || selectedAttachment?.id || this.pendingSelectionId );
-			if ( isFeaturedImage && ! selectedId ) {
-				selectedId = Number( wp.media.view.settings?.post?.featuredImageId );
-				if ( selectedId && this.selection ) {
-					selectedAttachment = wp.media.attachment( selectedId );
-					this.selection.reset( [ selectedAttachment ], { silent: true } );
+			if ( isFeaturedImage ) {
+				const liveFeaturedImageId = currentFeaturedImageId();
+				if ( null !== liveFeaturedImageId ) {
+					selectedId = liveFeaturedImageId;
+					if ( this.selection ) {
+						this.selection.reset( selectedId ? [ wp.media.attachment( selectedId ) ] : [], { silent: true } );
+					}
+				} else if ( ! selectedId ) {
+					selectedId = Number( wp.media.view.settings?.post?.featuredImageId );
+					if ( selectedId && this.selection ) {
+						selectedAttachment = wp.media.attachment( selectedId );
+						this.selection.reset( [ selectedAttachment ], { silent: true } );
+					}
 				}
 			}
 			this.pendingSelectionId = 0;
@@ -670,6 +720,33 @@
 			const isReplacingFeaturedImage = isFeaturedImage && this.selection?.length && ! this.selection.get( this.inspectedId );
 			if ( isReplacingFeaturedImage ) return config.strings.replaceFeaturedImage;
 			return label || config.strings.insertMedia;
+		},
+
+		changeView( event ) {
+			event.preventDefault();
+			const view = event.currentTarget.dataset.view;
+			if ( ! [ 'list', 'grid', 'masonry' ].includes( view ) ) return;
+			this.view = view;
+			try {
+				window.localStorage.setItem( 'uplinkMbeView', view );
+			} catch ( error ) {
+				// The view still changes for this session when storage is unavailable.
+			}
+			this.renderViewControls();
+		},
+
+		renderViewControls() {
+			if ( this.$grid ) {
+				this.$grid
+					.toggleClass( 'is-list-view', 'list' === this.view )
+					.toggleClass( 'is-masonry-view', 'masonry' === this.view );
+			}
+			if ( this.$viewControls ) {
+				this.$viewControls.find( '.uplink-mbe-modal-view-button' ).each( ( index, button ) => {
+					const active = button.dataset.view === this.view;
+					$( button ).toggleClass( 'is-active', active ).attr( 'aria-pressed', active ? 'true' : 'false' );
+				} );
+			}
 		},
 
 		setInspectorTab( requestedTab, moveFocus = false ) {
@@ -921,6 +998,7 @@
 
 		renderMedia() {
 			this.$grid.empty();
+			this.renderViewControls();
 			if ( ! this.media.length ) {
 				this.$grid.append( $( '<p class="uplink-mbe-modal-message" />' ).text( config.strings.empty ) );
 				return;
@@ -977,11 +1055,11 @@
 					'aria-label': label,
 					'aria-pressed': selected ? 'true' : 'false',
 				} ).append( $( '<span class="uplink-mbe-modal-item-check dashicons dashicons-yes-alt" aria-hidden="true" />' ) );
+				footer.prepend( selectButton );
 				card.append(
 					thumb,
 					details,
-					footer,
-					selectButton
+					footer
 				);
 				this.$grid.append( card );
 			} );
@@ -1174,7 +1252,7 @@
 		},
 
 		changeTypeFilter( event ) {
-			this.mediaType = event.currentTarget.value;
+			this.mediaType = this.requiredMediaType || event.currentTarget.value;
 			if ( this.mimeSubtype && ! this.mimeSubtype.startsWith( `${ this.mediaType }/` ) ) this.mimeSubtype = '';
 			this.resetAndFetch();
 		},
@@ -1197,7 +1275,7 @@
 		},
 
 		clearFilters() {
-			this.mediaType = '';
+			this.mediaType = this.requiredMediaType;
 			this.mimeSubtype = '';
 			this.uploadedBy = '';
 			this.attachmentStatus = '';
@@ -1299,7 +1377,7 @@
 			this.controller.uplinkMbeCollectionFilter = 'all';
 			this.controller.uplinkMbeCollectionId = 0;
 			this.search = '';
-			this.mediaType = '';
+			this.mediaType = this.requiredMediaType;
 			this.mimeSubtype = '';
 			this.uploadedBy = '';
 			this.attachmentStatus = '';

@@ -892,10 +892,10 @@
 }
 
 .uplink-mbe-modal-header {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(320px, auto) minmax(0, 1fr);
 	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
+	gap: 24px;
 	padding: 12px 16px;
 	border-bottom: 1px solid var(--mbe-modal-border);
 	background: var(--mbe-modal-surface);
@@ -905,7 +905,8 @@
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
+	width: 100%;
 	gap: 8px;
 }
 
@@ -915,6 +916,52 @@
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 7px;
+}
+
+.uplink-mbe-modal-view-controls {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.uplink-mbe-modal-view-button.button {
+	display: inline-grid;
+	place-items: center;
+	box-sizing: border-box;
+	width: 40px;
+	min-width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 1px solid var(--mbe-modal-border);
+	border-radius: 5px;
+	background: var(--mbe-modal-control);
+	color: var(--mbe-modal-muted);
+}
+
+.uplink-mbe-modal-view-button svg {
+	display: block;
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.75;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	pointer-events: none;
+}
+
+.uplink-mbe-modal-view-button.button:hover,
+.uplink-mbe-modal-view-button.button:focus-visible,
+.uplink-mbe-modal-view-button.button.is-active,
+.uplink-mbe-modal-view-button.button[aria-pressed="true"] {
+	border-color: var(--mbe-modal-accent) !important;
+	background: var(--mbe-modal-accent-soft) !important;
+	color: var(--mbe-modal-accent) !important;
+}
+
+.uplink-mbe-modal-view-button.button.is-active,
+.uplink-mbe-modal-view-button.button[aria-pressed="true"] {
+	box-shadow: 0 0 0 1px var(--mbe-modal-accent);
 }
 
 .uplink-mbe-modal-filter-toggle {
@@ -1109,13 +1156,62 @@
 
 .uplink-mbe-modal-search {
 	display: flex;
-	align-items: center;
-	gap: 7px;
-	flex: 0 0 auto;
+	align-items: stretch;
+	gap: 0;
+	flex: 1 1 260px;
+	width: auto;
+	max-width: 520px;
 }
 
 .uplink-mbe-modal-search input {
-	width: min(230px, 23vw);
+	flex: 1 1 auto;
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	min-height: 40px;
+	margin: 0;
+	border-color: var(--mbe-modal-border);
+	border-radius: 5px 0 0 5px;
+	background: var(--mbe-modal-control);
+	color: var(--mbe-modal-text);
+}
+
+.uplink-mbe-modal-search-button.button {
+	display: inline-grid;
+	place-items: center;
+	box-sizing: border-box;
+	flex: 0 0 40px;
+	width: 40px;
+	height: 40px;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--mbe-modal-border);
+	border-left: 0;
+	border-radius: 0 5px 5px 0;
+	background: var(--mbe-modal-control);
+	color: var(--mbe-modal-muted);
+}
+
+.uplink-mbe-modal-search-button svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.75;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+@media (max-width: 960px) {
+	.uplink-mbe-modal-header {
+		grid-template-columns: minmax(0, 1fr);
+		align-items: stretch;
+		gap: 10px;
+	}
+
+	.uplink-mbe-modal-tools {
+		flex-wrap: wrap;
+	}
 }
 
 .uplink-mbe-modal-content {
@@ -1364,6 +1460,106 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 	gap: 14px;
 }
 
+.uplink-mbe-modal-grid.is-list-view {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+}
+
+.uplink-mbe-modal-grid.is-masonry-view {
+	display: block;
+	columns: 200px;
+	column-gap: 14px;
+}
+
+.uplink-mbe-modal-grid.is-masonry-view .uplink-mbe-modal-item {
+	display: inline-grid;
+	box-sizing: border-box;
+	width: 100%;
+	margin: 0 0 14px;
+	break-inside: avoid;
+}
+
+.uplink-mbe-modal-grid.is-masonry-view .uplink-mbe-modal-thumb {
+	min-height: 140px;
+	aspect-ratio: auto;
+}
+
+.uplink-mbe-modal-grid.is-masonry-view .uplink-mbe-modal-thumb img {
+	position: static;
+	height: auto;
+	min-height: 140px;
+	object-fit: cover;
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-item {
+	display: grid;
+	grid-template-columns: 70px minmax(0, 1fr) auto;
+	grid-template-rows: none;
+	align-items: center;
+	box-sizing: border-box;
+	height: 70px;
+	max-height: 70px;
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-thumb {
+	width: 50px;
+	height: 50px;
+	min-height: 0;
+	margin: 10px;
+	aspect-ratio: auto;
+	border-radius: 6px;
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-details {
+	display: flex;
+	align-items: center;
+	gap: 18px;
+	min-width: 0;
+	padding: 6px 14px;
+	overflow: hidden;
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-item-title {
+	flex: 1 1 240px;
+	min-width: 120px;
+	max-width: 360px;
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-filename {
+	flex: 1 1 180px;
+	min-width: 100px;
+	max-width: 280px;
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-badges {
+	flex: 0 1 auto;
+	flex-wrap: nowrap;
+	min-width: 0;
+	min-height: 0;
+	padding-top: 0;
+	overflow: hidden;
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-footer {
+	min-width: 134px;
+	min-height: 58px;
+	padding: 5px 12px;
+	border-top: 0;
+	border-left: 1px solid var(--mbe-modal-soft-border);
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-file-placeholder {
+	padding: 6px;
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-file-placeholder svg {
+	width: 26px;
+}
+
+.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-file-placeholder strong {
+	display: none;
+}
+
 .uplink-mbe-modal-item {
 	position: relative;
 	display: grid;
@@ -1380,14 +1576,13 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 }
 
 .uplink-mbe-modal-select {
-	position: absolute;
-	top: 7px;
-	left: 7px;
-	z-index: 2;
 	display: grid;
 	place-items: center;
-	width: 24px;
-	height: 24px;
+	box-sizing: border-box;
+	flex: 0 0 26px;
+	width: 26px;
+	height: 26px;
+	margin-right: auto;
 	padding: 0;
 	border: 2px solid var(--mbe-modal-accent);
 	border-radius: 4px;
@@ -1572,9 +1767,10 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 
 .uplink-mbe-modal-item-check {
 	display: block;
-	width: 24px;
-	height: 24px;
-	font-size: 24px;
+	width: 20px;
+	height: 20px;
+	font-size: 20px;
+	line-height: 20px;
 }
 
 .uplink-mbe-modal-inspector {
@@ -1920,10 +2116,22 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 		width: 100%;
 	}
 
+	.uplink-mbe-modal-search {
+		max-width: none;
+	}
+
 	.uplink-mbe-modal-tools,
 	.uplink-mbe-modal-filters {
 		width: 100%;
 		justify-content: flex-start;
+	}
+
+	.uplink-mbe-modal-tools {
+		flex-wrap: wrap;
+	}
+
+	.uplink-mbe-modal-view-controls {
+		margin-left: auto;
 	}
 
 	.uplink-mbe-modal-filters select {
@@ -1975,6 +2183,22 @@ button.uplink-mbe-modal-collection-toggle:focus-visible {
 		max-height: 150px;
 		border-right: 0;
 		border-bottom: 1px solid var(--mbe-modal-border);
+	}
+}
+
+@media (max-width: 600px) {
+	.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-filename,
+	.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-badges {
+		display: none;
+	}
+
+	.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-details {
+		gap: 8px;
+	}
+
+	.uplink-mbe-modal-grid.is-list-view .uplink-mbe-modal-footer {
+		min-width: 118px;
+		padding: 5px 8px;
 	}
 }
 

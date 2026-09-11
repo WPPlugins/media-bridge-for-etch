@@ -141,6 +141,11 @@ final class Native_Media_Library {
 					'optimizedLabel' => __( 'Optimized media', 'media-bridge-for-etch' ),
 					'images'         => __( 'Images', 'media-bridge-for-etch' ),
 					'search'         => __( 'Search media', 'media-bridge-for-etch' ),
+					'searchPlaceholder' => __( 'Search', 'media-bridge-for-etch' ),
+					'viewMode'       => __( 'View mode', 'media-bridge-for-etch' ),
+					'listView'       => __( 'List view', 'media-bridge-for-etch' ),
+					'gridView'       => __( 'Grid view', 'media-bridge-for-etch' ),
+					'masonryView'    => __( 'Masonry view', 'media-bridge-for-etch' ),
 					/* translators: %s is the administrator-defined media manager label. */
 					'searchLabel'    => sprintf( __( 'Search %s', 'media-bridge-for-etch' ), $manager_label ),
 					/* translators: %s is the media item title. */
@@ -2088,7 +2093,7 @@ final class Native_Media_Library {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A small distinct list supplies the MIME subtype filter.
 		$mime_types = $wpdb->get_col( "SELECT DISTINCT post_mime_type FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type != '' ORDER BY post_mime_type ASC" );
-		return array_map(
+		$mime_options = array_map(
 			static function ( string $mime_type ): array {
 				$parts = explode( '/', $mime_type, 2 );
 				$label = strtoupper( str_replace( array( 'X-', '+XML' ), array( '', ' + XML' ), $parts[1] ?? $mime_type ) );
@@ -2096,6 +2101,8 @@ final class Native_Media_Library {
 			},
 			array_values( array_filter( array_map( 'strval', is_array( $mime_types ) ? $mime_types : array() ) ) )
 		);
+		usort( $mime_options, static fn( array $a, array $b ): int => strcasecmp( $a['label'], $b['label'] ) );
+		return $mime_options;
 	}
 
 	private function attachment_uploaders(): array {
