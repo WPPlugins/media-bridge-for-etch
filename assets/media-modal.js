@@ -480,6 +480,7 @@
 			this.requestId = 0;
 			this.inspectedId = 0;
 			this.inspectorTab = 'details';
+			this.pendingSelectionId = 0;
 
 			const library = this.controller.state().get( 'library' );
 			const type = library?.props?.get( 'type' );
@@ -633,8 +634,23 @@
 
 			this.$el.append( header, this.$content );
 			this.setInspectorTab( 'details' );
+			const isFeaturedImage = 'featured-image' === this.controller.state()?.get( 'id' );
+			let selectedAttachment = this.selection?.first();
+			let selectedId = Number( selectedAttachment?.get( 'id' ) || selectedAttachment?.id || this.pendingSelectionId );
+			if ( isFeaturedImage && ! selectedId ) {
+				selectedId = Number( wp.media.view.settings?.post?.featuredImageId );
+				if ( selectedId && this.selection ) {
+					selectedAttachment = wp.media.attachment( selectedId );
+					this.selection.reset( [ selectedAttachment ], { silent: true } );
+				}
+			}
+			this.pendingSelectionId = 0;
 			this.updateSelected();
-			this.fetchMedia( false );
+			if ( isFeaturedImage && selectedId ) {
+				this.revealExternalAttachment( selectedId, false );
+			} else {
+				this.fetchMedia( false );
+			}
 			return this;
 		},
 
@@ -812,7 +828,7 @@
 				const children = this.collections.filter( ( child ) => Number( child.parent ) === Number( item.id ) );
 				const collapsed = this.collapsedCollections.has( Number( item.id ) );
 				const listItem = $( '<li class="uplink-mbe-modal-collection-item" />' ).toggleClass( 'is-collapsed', collapsed );
-				const row = $( '<div class="uplink-mbe-modal-collection-row" />' );
+				const row = $( '<div class="uplink-mbe-modal-collection-row" />' ).toggleClass( 'has-children', Boolean( children.length ) );
 
 				if ( children.length ) {
 					const childListId = `uplink-mbe-modal-subcollections-${ item.id }`;
@@ -825,7 +841,7 @@
 								'aria-label': collapsed ? config.strings.expandCollection : config.strings.collapseCollection,
 							} )
 							.append( $( '<span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true" />' ) ),
-						this.collectionButton( item.name, 'collection', item.id, this.collectionCount( item, true ), null )
+						this.collectionButton( item.name, 'collection', item.id, this.collectionCount( item, true ), 'category' )
 					);
 
 					const childList = $( '<ul class="uplink-mbe-modal-subcollection-list" />' ).attr( 'id', childListId );
@@ -842,7 +858,6 @@
 					listItem.append( row, childList );
 				} else {
 					row.append(
-						$( '<span class="uplink-mbe-modal-collection-toggle" aria-hidden="true" />' ),
 						this.collectionButton( item.name, 'collection', item.id, this.collectionCount( item ), 'category' )
 					);
 					listItem.append( row );
@@ -1221,6 +1236,7 @@
 			event.stopPropagation();
 			const id = Number( event.currentTarget.dataset.id );
 			const attachment = wp.media.attachment( id );
+			const media = this.media.find( ( item ) => Number( item.id ) === id );
 			const update = () => {
 				if ( this.selection.get( id ) ) {
 					this.selection.remove( this.selection.get( id ) );
@@ -1229,7 +1245,20 @@
 				}
 				this.updateSelected();
 			};
-			if ( attachment.get( 'url' ) ) {
+			if ( media ) {
+				const mimeParts = String( media.mime || '' ).split( '/' );
+				attachment.set( {
+					id,
+					title: media.title || media.filename || '',
+					filename: media.filename || '',
+					url: media.url || '',
+					icon: media.thumbnail || '',
+					type: mimeParts[ 0 ] || '',
+					subtype: mimeParts.slice( 1 ).join( '/' ),
+					mime: media.mime || '',
+				} );
+				update();
+			} else if ( attachment.get( 'url' ) ) {
 				update();
 			} else {
 				attachment.fetch().done( update );
@@ -1256,11 +1285,15 @@
 				this.controller.uplinkMbeHandleCreatedAttachment( id );
 				return;
 			}
+			if ( ! this.$grid ) {
+				this.pendingSelectionId = id;
+				return;
+			}
 
 			this.revealExternalAttachment( id );
 		},
 
-		async revealExternalAttachment( id ) {
+		async revealExternalAttachment( id, openInspector = true ) {
 			this.filter = 'all';
 			this.collectionId = 0;
 			this.controller.uplinkMbeCollectionFilter = 'all';
@@ -1295,7 +1328,9 @@
 					return;
 				}
 			}
-			this.showInspector( id );
+			if ( openInspector ) {
+				this.showInspector( id );
+			}
 		},
 	} );
 

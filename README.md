@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.1
+Stable tag: 2.1.1
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -116,8 +116,6 @@ Image behavior can use the custom gallery lightbox, the native WordPress lightbo
 
 Media Bridge organizes standard WordPress attachments, so image optimizers that create separate WebP or AVIF files do not interfere with collections or folder synchronization. Front-end delivery needs more care when an optimizer wraps the same gallery image through both `wp_get_attachment_image` and `wp_content_img_tag`, because that can create nested `<picture>` elements.
 
-For WebberZone Image Optimizer 1.0.2, open Media > Image Optimizer > Delivery. Keep **Post content images** enabled and disable **Theme and block images** when using the Collection Gallery block or shortcode. This leaves one delivery pass over the finished gallery markup. On WordPress 6.9 or newer, **Whole page (buffered)** can cover images outside post content if needed. Clear page and CDN caches after changing these settings, then check every gallery layout and lightbox mode used by the site. If a later optimizer release changes its delivery hooks, test the combination again before using it in production.
-
 Thumbnail titles and captions are separate options and are disabled by default. When enabled, their colors, background color and opacity, font sizes, alignment, and top, center, or bottom position are customizable.
 
 The same gallery renderer is available through the `[etch_collection_gallery]` shortcode. The `collection` value can be a collection ID or slug:
@@ -158,6 +156,10 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 10. Use the Gallery & shortcode documentation tab for block guidance, shortcode attributes, and lightbox options.
 
 == Upgrade Notice ==
+
+= 2.1.1 =
+
+Restores the current featured-image selection without forcing Details open, speeds up first-time selection, and fixes collapsed collection alignment.
 
 = 2.1 =
 
@@ -208,6 +210,13 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.1.1 =
+
+* Shows the currently assigned featured image as selected and visible without opening the Details panel.
+* Removes the first-click delay when selecting media from a large library.
+* Keeps parent disclosure controls aligned with top-level folder icons in the manager and inserter.
+* Removes an unrelated legacy optimizer note from the plugin description.
 
 = 2.1 =
 

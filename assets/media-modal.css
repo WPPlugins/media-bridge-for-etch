@@ -1201,10 +1201,21 @@
 }
 
 .uplink-mbe-modal-collection-row {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 2px;
 	border-radius: 4px;
+}
+
+.uplink-mbe-modal-collection-row.has-children .uplink-mbe-modal-collection-toggle {
+	position: absolute;
+	left: 2px;
+	z-index: 1;
+}
+
+.uplink-mbe-modal-collection-row.has-children .uplink-mbe-modal-collection > .dashicons {
+	visibility: hidden;
 }
 
 .uplink-mbe-modal-collection-toggle {

@@ -1388,6 +1388,16 @@ body.media_page_etch-collections #wpfooter {
 	border-radius: 4px;
 }
 
+.uplink-mbe-collection-row.has-children .uplink-mbe-collection-toggle {
+	position: absolute;
+	left: 2px;
+	z-index: 1;
+}
+
+.uplink-mbe-collection-row.has-children .uplink-mbe-collection-filter > .dashicons {
+	visibility: hidden;
+}
+
 
 .uplink-mbe-collection-row.can-reorder .uplink-mbe-collection-filter {
 	cursor: grab;

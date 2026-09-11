@@ -1358,6 +1358,7 @@
 		const row = createElement( 'div', 'uplink-mbe-collection-row' );
 		row.dataset.collectionId = String( collection.id );
 		row.dataset.parent = String( collection.parent );
+		row.classList.toggle( 'has-children', hasChildren );
 		if ( config.canManage ) {
 			row.classList.add( 'can-reorder' );
 		}
@@ -1391,7 +1392,7 @@
 			collectionCount( collection, hasChildren ),
 			'collection',
 			collection.id,
-			hasChildren ? null : 'category'
+			'category'
 		);
 		if ( config.canManage ) {
 			filter.dataset.reorderId = String( collection.id );
