@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.1.2
+Stable tag: 2.2.0
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -21,9 +21,9 @@ To update the plugin settings, open Media > Uplink Media Bridge in the WordPress
 
 WordPress 7.0 and newer also exposes the manager and Media Bridge settings through the Command Palette. The manager entry uses the administrator-defined label and is available only in native Etch Collections mode; it is hidden from both the Media menu and Command Palette while Wicked Folders or HappyFiles is selected. WordPress capability checks determine which entries each user can see.
 
-Administrators can white-label the native manager under Media > Media Bridge by changing the Media manager label. The default remains Etch Collections for existing sites. The custom name is used in the Media menu, manager title, information popup, WordPress media-selection tab, and Command Palette. Searching the Command Palette for Etch continues to find both the manager and Media Bridge settings, even when the manager uses a custom name.
+Administrators who choose the Enhanced Media Manager can change its label. The default remains Etch Collections. The custom name is used in the Media menu, manager title, information popup, WordPress media-selection tab, and Command Palette. Searching the Command Palette for Etch continues to find the manager and Media Bridge settings, even when the manager uses a custom name.
 
-An additional option can make the native manager the default Media screen. It is disabled by default and applies only in Etch-only mode. When enabled, the Media menu opens the custom-labeled manager and the legacy Library submenu link is hidden. WordPress's legacy media library is not disabled: direct links from WordPress, plugins, bookmarks, and attachment workflows continue to work normally.
+The Media Library experience setting offers two exclusive choices in Etch-only mode. WordPress Media Library keeps the native screens and can add Etch Collection tools to them. Enhanced Media Manager replaces the Media screen and WordPress media-selection dialogs with the custom-labeled manager and its inserter.
 
 Optional providers:
 
@@ -56,13 +56,13 @@ Add attachments to a collection:
 
 The `remove` operation uses the same IDs. The `clear` operation removes all Media Bridge collection assignments and does not need `collection_id`. Commands honor the current user's WordPress media permissions. A trusted non-interactive integration can opt in with `uplink_mbe_media_command_allowed`. Media Bridge fires `uplink_mbe_attachment_updated` after metadata edits and `uplink_mbe_media_collections_changed` after assignment changes.
 
-Open the native Media Bridge library from an integration with `uplink_mbe_get_library_url()`. Pass an attachment ID to open that attachment in the details inspector, or pass `upload` as the second argument to open the uploader:
+Open the active media experience from an integration with `uplink_mbe_get_library_url()`. Pass an attachment ID to open that attachment, or pass `upload` as the second argument to open the active uploader:
 
 `$attachment_url = uplink_mbe_get_library_url( 123 );`
 
 `$upload_url = uplink_mbe_get_library_url( 0, 'upload' );`
 
-The `uplink_mbe_media_library_url` filter can change generated URLs. The browser dispatches `uplink-mbe:library-ready` on `document` after the library and any requested interface action have initialized. Navigation stays separate from the `uplink_mbe_execute_media_command` mutation filter.
+The helper returns native WordPress URLs when WordPress Media Library is selected and Enhanced Manager URLs when it is the default. The `uplink_mbe_media_library_url` filter can change generated URLs. The Enhanced Manager dispatches `uplink-mbe:library-ready` on `document` after the library and any requested interface action have initialized. Navigation stays separate from the `uplink_mbe_execute_media_command` mutation filter.
 
 Etch Collections loads additional media automatically as you scroll. Administrators who prefer page controls can enable numbered pagination under Media > Media Bridge.
 
@@ -144,18 +144,37 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 
 == Screenshots ==
 
-1. The native Etch Collections media workspace in masonry view, with collection navigation, media indicators, selection tools, and dark appearance.
-2. The full-screen attachment editor with a large preview, metadata editing, EXIF camera details, and available GPS data.
-3. The Etch Collections tab inside the WordPress media selector, with collection navigation, search, filters, and media indicators.
-4. The Media Bridge settings with native organization mode, Etch image metadata options, data cleanup controls, and current plugin status.
-5. Manage multiple collections at once with comma-delimited creation and taxonomy-only deletion.
-6. Browse media in a compact list view with the unified media type, MIME subtype, uploader, date, dimension, size, and alt-text filters.
-7. Customize every manager color with live light- and dark-palette previews, import and export, and WCAG contrast protection.
-8. Scan Media Health for broken files, missing alt text or image sizes, oversized files, obsolete formats, and decorative images.
-9. Upload files through the themed media modal or switch directly to Etch Collections and Instant Images when available.
-10. Use the Gallery & shortcode documentation tab for block guidance, shortcode attributes, and lightbox options.
+1. Collection Gallery block displaying a three-column grid, with collection, layout, image size, crop, and aspect-ratio controls in the block sidebar.
+2. Collection Gallery block excluding child collections while displaying a cropped three-column image grid.
+3. Gallery source controls for choosing an Etch collection, including child collections, and setting the maximum image count.
+4. Collection Gallery block with grid layout controls and custom lightbox options open in the block sidebar.
+5. Empty Collection Gallery block prompting the editor to choose an Etch collection.
+6. Gallery and shortcode documentation covering the block, shortcode attributes, and custom lightbox options.
+7. Media Bridge settings with the Enhanced Manager selected as the default media workflow.
+8. Etch EXIF settings and documentation with dynamic-data examples, available fields, and GPS privacy guidance.
+9. Media Bridge settings with the WordPress Media Library and native Etch Collection tools selected.
+10. Media upload screen with collection assignment, drag-and-drop area, Cimo optimization bypass, and new-collection access.
+11. Instant Images tab in the featured-image selector with Unsplash and other image providers.
+12. Etch Collections featured-image selector with collection navigation, search, filters, layout controls, and a selected image.
+13. Collection gallery shortcode generator with a live preview and controls for layout, thumbnails, child collections, and image order.
+14. New collection dialog with collection name and parent collection fields.
+15. Collection management dialog for adding multiple collections or deleting selected collection assignments without deleting media.
+16. Full-screen attachment editor showing Cimo compression results in the Optimization tab.
+17. Full-screen attachment editor showing camera settings and location metadata in the EXIF tab.
+18. Full-screen attachment editor with title, alt text, caption, description, and hierarchical collection assignment controls.
+19. Media Health navigation showing issue counts for missing alt text, missing image sizes, oversized files, and other checks.
+20. Media Health workspace with scan progress, issue categories, search, filters, layout controls, and affected media cards.
+21. Appearance editor with separate dark-palette controls and contrast ratios for interface text, surfaces, badges, and controls.
+22. Display panel for thumbnail size and optional card details including filename, author, date, MIME type, file size, dimensions, and EXIF status.
+23. Etch Collections media manager in masonry view with nested collections, search, filters, media details, status icons, and selection controls.
+24. Etch Collections media manager in grid view with nested collections, search, filters, collection badges, and selection controls.
+25. Etch Collections media manager in list view with thumbnails, file details, collection badges, status icons, and selection controls.
 
 == Upgrade Notice ==
+
+= 2.2.0 =
+
+Adds Etch Collections throughout the native WordPress media library, improves attachment editing, and offers a clear choice between WordPress and the Enhanced Media Manager.
 
 = 2.1.2 =
 
@@ -214,6 +233,13 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.2.0 =
+
+* Adds Etch Collections to the native WordPress media library and media selector, including filtering, upload destinations, collection management, assignment controls, and drag-and-drop organization.
+* Adds a clear choice between the familiar WordPress Media Library and the complete Enhanced Manager workflow.
+* Extends native attachment editing with Etch Collection assignments, registered custom fields, direct image editing, and a return path to the originating media screen.
+* Reorganizes settings around collection source and media workflow, with persistent save controls, unsaved-change warnings, and reset-to-default support.
 
 = 2.1.2 =
 

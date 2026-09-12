@@ -36,6 +36,29 @@
 		return null;
 	}
 
+	function contextualAttachmentId( frame ) {
+		const options = frame?.options || {};
+		const directCandidates = [
+			options.attachment,
+			options.attachmentId,
+			options.attachment_id,
+			options.model,
+			options.editImage,
+		];
+		for ( const candidate of directCandidates ) {
+			const id = Number( candidate?.get?.( 'id' ) || candidate?.id || candidate );
+			if ( id ) return id;
+		}
+
+		const editCollection = options.edit;
+		if ( 1 === Number( editCollection?.length ) ) {
+			const attachment = editCollection.first?.() || editCollection.models?.[ 0 ];
+			return Number( attachment?.get?.( 'id' ) || attachment?.id ) || 0;
+		}
+
+		return 0;
+	}
+
 	function restoreCimoOptimization( frame ) {
 		const state = cimoBypassFrames.get( frame );
 		if ( ! state?.active ) {
@@ -440,6 +463,7 @@
 			'click .uplink-mbe-modal-inspector-previous': 'previousInspectorItem',
 			'click .uplink-mbe-modal-inspector-next': 'nextInspectorItem',
 			'click .uplink-mbe-modal-inspector-save': 'saveInspector',
+			'click .uplink-mbe-modal-inspector-edit-image': 'editInspectedImage',
 			'click .uplink-mbe-modal-inspector-insert': 'insertInspected',
 			'click .uplink-mbe-modal-inspector-tab': 'switchInspectorTab',
 			'keydown .uplink-mbe-modal-inspector-tab': 'navigateInspectorTabs',
@@ -625,6 +649,10 @@
 			this.$inspectorCaption = $( '<textarea rows="3" class="uplink-mbe-modal-inspector-caption" />' );
 			this.$inspectorDescription = $( '<textarea rows="4" class="uplink-mbe-modal-inspector-description" />' );
 			this.$inspectorNotice = $( '<p class="uplink-mbe-modal-inspector-notice" aria-live="polite" />' );
+			this.$inspectorEditImage = $( '<button type="button" class="button uplink-mbe-modal-inspector-edit-image" hidden />' ).append(
+				$( '<span class="dashicons dashicons-wordpress-alt" aria-hidden="true" />' ),
+				$( '<span />' ).text( config.strings.editImage )
+			);
 			this.$inspectorInsert = $( '<button type="button" class="button button-primary uplink-mbe-modal-inspector-insert" />' ).text( this.actionLabel() );
 			const field = ( label, control ) => $( '<label class="uplink-mbe-modal-inspector-field" />' ).append( $( '<span />' ).text( label ), control );
 			this.$inspectorTabs = $( '<div class="uplink-mbe-modal-inspector-tabs" role="tablist" />' ).attr( 'aria-label', config.strings.attachmentMetadata );
@@ -663,6 +691,7 @@
 					this.$inspectorOptimizationPanel,
 					this.$inspectorNotice,
 					$( '<div class="uplink-mbe-modal-inspector-actions" />' ).append(
+						this.$inspectorEditImage,
 						$( '<button type="button" class="button uplink-mbe-modal-inspector-save" />' ).text( config.strings.saveChanges ),
 						this.$inspectorInsert
 					)
@@ -694,9 +723,16 @@
 					}
 				}
 			}
+			if ( ! selectedId ) {
+				selectedId = contextualAttachmentId( this.controller );
+				if ( selectedId && this.selection ) {
+					selectedAttachment = wp.media.attachment( selectedId );
+					this.selection.reset( [ selectedAttachment ], { silent: true } );
+				}
+			}
 			this.pendingSelectionId = 0;
 			this.updateSelected();
-			if ( isFeaturedImage && selectedId ) {
+			if ( selectedId ) {
 				this.revealExternalAttachment( selectedId, false );
 			} else {
 				this.fetchMedia( false );
@@ -706,7 +742,7 @@
 
 		remove() {
 			window.clearTimeout( this.searchTimer );
-			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-collections-active uplink-mbe-has-selection' );
+			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-collections-active uplink-mbe-has-selection uplink-mbe-has-inspector' );
 			return wp.media.View.prototype.remove.apply( this, arguments );
 		},
 
@@ -1080,6 +1116,7 @@
 			this.$inspector.removeAttr( 'hidden' );
 			this.$content.addClass( 'has-inspector' );
 			this.$el.addClass( 'has-asset-inspector' );
+			this.controller.$el.closest( '.media-modal' ).addClass( 'uplink-mbe-has-inspector' );
 			this.$inspectorPreview.empty().append(
 				media.isImage || media.hasPreview
 					? $( '<img />' ).attr( { src: media.isImage ? ( media.url || media.thumbnail ) : media.thumbnail, alt: media.alt || '' } )
@@ -1092,6 +1129,8 @@
 			this.$inspectorAlt.prop( 'disabled', Boolean( media.decorative ) );
 			this.$inspectorCaption.val( media.caption || '' );
 			this.$inspectorDescription.val( media.description || '' );
+			const editState = this.controller.states.get( 'edit-image' );
+			this.$inspectorEditImage.prop( 'hidden', ! media.isImage || ( ! ( window.imageEdit && editState ) && ! ( media.imageEditUrl || media.editUrl ) ) );
 			const row = ( label, value ) => $( '<div />' ).append(
 				$( '<dt />' ).text( label ),
 				$( '<dd />' ).text( value || '—' )
@@ -1143,6 +1182,7 @@
 			this.$inspector.attr( 'hidden', 'hidden' );
 			this.$content.removeClass( 'has-inspector' );
 			this.$el.removeClass( 'has-asset-inspector' );
+			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-has-inspector' );
 		},
 
 		previousInspectorItem() {
@@ -1179,6 +1219,35 @@
 				this.$inspectorNotice.text( config.strings.saved );
 			} catch ( error ) {
 				this.$inspectorNotice.text( error.message ).addClass( 'is-error' );
+			}
+		},
+
+		editInspectedImage( event ) {
+			event.preventDefault();
+			const media = this.media.find( ( item ) => Number( item.id ) === this.inspectedId );
+			if ( ! media?.isImage ) return;
+
+			const editState = this.controller.states.get( 'edit-image' );
+			if ( window.imageEdit && editState ) {
+				const attachment = wp.media.attachment( this.inspectedId );
+				const openEditor = () => {
+					this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-has-inspector' );
+					editState.set( 'image', attachment );
+					this.controller.setState( 'edit-image' );
+				};
+
+				if ( attachment.get( 'url' ) ) {
+					openEditor();
+				} else {
+					attachment.fetch().done( openEditor ).fail( () => {
+						this.$inspectorNotice.text( config.strings.error ).addClass( 'is-error' );
+					} );
+				}
+				return;
+			}
+
+			if ( media.imageEditUrl || media.editUrl ) {
+				window.location.href = media.imageEditUrl || media.editUrl;
 			}
 		},
 
@@ -1368,7 +1437,7 @@
 				return;
 			}
 
-			this.revealExternalAttachment( id );
+			this.revealExternalAttachment( id, false );
 		},
 
 		async revealExternalAttachment( id, openInspector = true ) {
@@ -1441,22 +1510,24 @@
 
 		selectPrototype.browseRouter = function ( routerView ) {
 			originalBrowseRouter.apply( this, arguments );
-			routerView.set( {
-				'uplink-mbe-collections': {
-					text: config.strings.tab,
-					priority: 60,
-				},
-			} );
+			if ( ! this.uplinkMbeManagerUpload ) {
+				routerView.set( {
+					'uplink-mbe-collections': {
+						text: config.strings.tab,
+						priority: 60,
+					},
+				} );
+			}
 
-			if ( config.defaultMediaScreen ) {
-				if ( 'upload' !== this.content.mode() && 'uplink-mbe-collections' !== this.content.mode() ) {
+			if ( config.defaultMediaScreen && ! this.uplinkMbeManagerUpload ) {
+				if ( 'uplink-mbe-collections' !== this.content.mode() ) {
 					this.content.mode( 'uplink-mbe-collections' );
 				}
 			}
 		};
 
 		selectPrototype.browseContent = function ( contentRegion ) {
-			if ( config.defaultMediaScreen ) {
+			if ( config.defaultMediaScreen && ! this.uplinkMbeManagerUpload ) {
 				this.$el.removeClass( 'hide-toolbar' );
 				contentRegion.view = new CollectionsView( { controller: this } );
 				return;

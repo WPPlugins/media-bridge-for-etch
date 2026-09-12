@@ -115,6 +115,8 @@
 		attachmentDimensions: document.getElementById( 'uplink-mbe-attachment-dimensions' ),
 		attachmentDate: document.getElementById( 'uplink-mbe-attachment-date' ),
 		attachmentCollectionOptions: document.getElementById( 'uplink-mbe-attachment-collection-options' ),
+		attachmentCompatibility: document.getElementById( 'uplink-mbe-attachment-compatibility' ),
+		attachmentCompatibilityForm: document.getElementById( 'uplink-mbe-attachment-compatibility-form' ),
 		attachmentMainTab: document.getElementById( 'uplink-mbe-attachment-main-tab' ),
 		attachmentFileTab: document.getElementById( 'uplink-mbe-attachment-file-tab' ),
 		attachmentExifTab: document.getElementById( 'uplink-mbe-attachment-exif-tab' ),
@@ -124,6 +126,7 @@
 		attachmentExif: document.getElementById( 'uplink-mbe-attachment-exif' ),
 		attachmentOptimization: document.getElementById( 'uplink-mbe-attachment-optimization' ),
 		attachmentOptimizationList: document.getElementById( 'uplink-mbe-attachment-optimization-list' ),
+		attachmentEdit: document.getElementById( 'uplink-mbe-attachment-edit' ),
 		attachmentSaveAlt: document.getElementById( 'uplink-mbe-attachment-save-alt' ),
 		attachmentDelete: document.getElementById( 'uplink-mbe-attachment-delete' ),
 		collectionManagerModal: document.getElementById( 'uplink-mbe-collection-manager-modal' ),
@@ -140,6 +143,8 @@
 	};
 	let attachmentTrigger = null;
 	let currentAttachment = null;
+	let currentCompatSnapshot = '';
+	let attachmentCompatGeneration = 0;
 	let attachmentNavigationBusy = false;
 	let infiniteLoading = false;
 	let infiniteObserver = null;
@@ -167,8 +172,8 @@
 	const colorSchemeQuery = window.matchMedia?.( '(prefers-color-scheme: dark)' );
 
 	const state = {
-		filter: 'all',
-		collection: 0,
+		filter: Number( config.initialCollectionId ) ? 'collection' : 'all',
+		collection: Number( config.initialCollectionId ) || 0,
 		page: 1,
 		search: '',
 		type: '',
@@ -1983,6 +1988,44 @@
 		window.setTimeout( () => elements.attachmentModal.querySelector( '[data-attachment-close]' ).focus(), 0 );
 	}
 
+	function compatibilitySnapshot() {
+		return elements.attachmentCompatibilityForm
+			? new URLSearchParams( new FormData( elements.attachmentCompatibilityForm ) ).toString()
+			: '';
+	}
+
+	function renderAttachmentCompatibility( media ) {
+		if ( ! elements.attachmentCompatibility || ! elements.attachmentCompatibilityForm ) {
+			return;
+		}
+		elements.attachmentCompatibilityForm.innerHTML = media.compat?.html || '';
+		elements.attachmentCompatibility.hidden = ! elements.attachmentCompatibilityForm.childElementCount;
+		if ( ! elements.attachmentCompatibility.hidden && window.jQuery && window.rwmb ) {
+			window.jQuery( document ).trigger( 'mb_ready' );
+		}
+		currentCompatSnapshot = compatibilitySnapshot();
+	}
+
+	async function loadAttachmentCompatibility( media ) {
+		const generation = ++attachmentCompatGeneration;
+		if ( media.compat ) {
+			renderAttachmentCompatibility( media );
+			return;
+		}
+		try {
+			const detailed = await request( 'uplink_mbe_get_attachment', { attachment_id: media.id } );
+			if ( generation !== attachmentCompatGeneration || currentAttachment?.id !== media.id ) {
+				return;
+			}
+			Object.assign( media, detailed );
+			renderAttachmentCompatibility( media );
+		} catch ( error ) {
+			if ( generation === attachmentCompatGeneration && currentAttachment?.id === media.id ) {
+				showAttachmentNotice( error.message, 'error' );
+			}
+		}
+	}
+
 	function setAttachmentMetadataTab( requestedTab, moveFocus = false ) {
 		const exifAvailable = ! elements.attachmentExifTab.hidden;
 		const optimizationAvailable = ! elements.attachmentOptimizationTab.hidden;
@@ -2033,8 +2076,16 @@
 		elements.attachmentAlt.disabled = Boolean( media.decorative );
 		elements.attachmentCaption.value = media.caption || '';
 		elements.attachmentDescription.value = media.description || '';
+		if ( elements.attachmentCompatibilityForm ) {
+			elements.attachmentCompatibilityForm.replaceChildren();
+			elements.attachmentCompatibility.hidden = true;
+			currentCompatSnapshot = '';
+		}
+		loadAttachmentCompatibility( media );
 		elements.attachmentDate.textContent = media.date || '—';
 		elements.attachmentDimensions.textContent = media.dimensions || '—';
+		elements.attachmentEdit.hidden = ! media.isImage || ! media.imageEditUrl;
+		elements.attachmentEdit.href = media.imageEditUrl || '#';
 		const exifList = elements.attachmentExif.querySelector( 'dl' );
 		exifList.replaceChildren();
 		( media.exif || [] ).forEach( ( item ) => {
@@ -2236,6 +2287,7 @@
 	}
 
 	function closeAttachmentModal() {
+		attachmentCompatGeneration++;
 		clearAttachmentNotice();
 		elements.attachmentModal.hidden = true;
 		elements.attachmentModal.classList.remove( 'is-expanded' );
@@ -2264,8 +2316,26 @@
 			elements.attachmentCaption.value !== ( currentAttachment.caption || '' ) ||
 			elements.attachmentDescription.value !== ( currentAttachment.description || '' ) ||
 			selectedCollections.length !== currentCollections.length ||
-			selectedCollections.some( ( collection, index ) => collection !== currentCollections[ index ] )
+			selectedCollections.some( ( collection, index ) => collection !== currentCollections[ index ] ) ||
+			compatibilitySnapshot() !== currentCompatSnapshot
 		);
+	}
+
+	async function saveAttachmentCompatibility() {
+		if ( ! currentAttachment?.compat?.nonce || ! elements.attachmentCompatibilityForm || elements.attachmentCompatibility.hidden ) {
+			return;
+		}
+		const body = new FormData( elements.attachmentCompatibilityForm );
+		body.append( 'action', 'save-attachment-compat' );
+		body.append( 'id', String( currentAttachment.id ) );
+		body.append( 'nonce', currentAttachment.compat.nonce );
+		body.append( 'post_id', '0' );
+		const response = await fetch( config.ajaxUrl, { method: 'POST', credentials: 'same-origin', body } );
+		const payload = await response.json();
+		if ( ! response.ok || ! payload.success ) {
+			throw new Error( config.strings.error );
+		}
+		currentCompatSnapshot = compatibilitySnapshot();
 	}
 
 	async function saveAttachmentAlt( announce = true ) {
@@ -2283,6 +2353,7 @@
 				description: elements.attachmentDescription.value,
 				collections: JSON.stringify( collections ),
 			} );
+			await saveAttachmentCompatibility();
 			Object.assign( currentAttachment, data );
 			elements.attachmentTitle.textContent = currentAttachment.title;
 			const cardImage = elements.grid.querySelector( `[data-media-id="${ currentAttachment.id }"] .uplink-mbe-media-preview img` );
@@ -2782,6 +2853,10 @@
 			}
 		} else if ( 'upload' === config.initialAction ) {
 			openUploadFlow();
+		} else if ( 'new_collection' === config.initialAction ) {
+			openCollectionModal();
+		} else if ( 'manage_collections' === config.initialAction ) {
+			openCollectionManager();
 		}
 
 		library.dataset.ready = 'true';

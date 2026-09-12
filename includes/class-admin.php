@@ -10,6 +10,7 @@ final class Admin {
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_post_uplink_mbe_reconcile', array( $this, 'reconcile' ) );
 		add_action( 'admin_post_uplink_mbe_clear_log', array( $this, 'clear_log' ) );
+		add_action( 'admin_post_uplink_mbe_reset_settings', array( $this, 'reset_settings' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
 	}
 
@@ -37,38 +38,48 @@ final class Admin {
 
 	public function sanitize_settings( mixed $input ): array {
 		$input     = is_array( $input ) ? $input : array();
+		$current   = Plugin::settings();
 		$providers = array_keys( $this->plugin->providers() );
-		$provider  = sanitize_key( $input['provider'] ?? 'native' );
+		$provider  = sanitize_key( $input['provider'] ?? $current['provider'] ?? 'native' );
 		if ( 'native' !== $provider && ( 'etch' === $provider || ! in_array( $provider, $providers, true ) ) ) {
 			$provider = 'native';
 		}
-		$mode = sanitize_key( $input['conflict_mode'] ?? 'latest' );
+		$mode = sanitize_key( $input['conflict_mode'] ?? $current['conflict_mode'] ?? 'latest' );
 		if ( ! in_array( $mode, array( 'latest', 'etch', 'external' ), true ) ) {
 			$mode = 'latest';
 		}
-		$parent_count_display = sanitize_key( $input['parent_count_display'] ?? 'direct' );
+		$parent_count_display = sanitize_key( $input['parent_count_display'] ?? $current['parent_count_display'] ?? 'direct' );
 		if ( ! in_array( $parent_count_display, array( 'direct', 'cumulative', 'direct_total' ), true ) ) {
 			$parent_count_display = 'direct';
 		}
-		$manager_label = sanitize_text_field( $input['manager_label'] ?? '' );
+		$manager_label = sanitize_text_field( $input['manager_label'] ?? $current['manager_label'] ?? '' );
 		if ( '' === trim( $manager_label ) ) {
 			$manager_label = 'Etch Collections';
 		}
-		$appearance_settings = Plugin::sanitize_appearance( $input, Plugin::settings() );
+		$flag = static function ( string $key ) use ( $input, $current ): int {
+			return array_key_exists( $key, $input ) ? ( empty( $input[ $key ] ) ? 0 : 1 ) : ( empty( $current[ $key ] ) ? 0 : 1 );
+		};
+		$default_media_screen = $flag( 'default_media_screen' );
+		$manager_experience   = sanitize_key( $input['manager_experience'] ?? '' );
+		if ( in_array( $manager_experience, array( 'wordpress', 'manager_default' ), true ) ) {
+			$default_media_screen = 'manager_default' === $manager_experience ? 1 : 0;
+		}
+		$appearance_settings = Plugin::sanitize_appearance( $input, $current );
 		return array_merge( array(
-			'enabled'          => empty( $input['enabled'] ) ? 0 : 1,
+			'enabled'          => $flag( 'enabled' ),
 			'provider'         => $provider,
 			'conflict_mode'    => $mode,
-			'sync_deletions'   => empty( $input['sync_deletions'] ) ? 0 : 1,
-			'native_pagination' => empty( $input['native_pagination'] ) ? 0 : 1,
+			'sync_deletions'   => $flag( 'sync_deletions' ),
+			'native_pagination' => $flag( 'native_pagination' ),
 			'parent_count_display' => $parent_count_display,
 			'manager_label'    => $manager_label,
-			'default_media_screen' => empty( $input['default_media_screen'] ) ? 0 : 1,
-			'collection_gallery' => empty( $input['collection_gallery'] ) ? 0 : 1,
-			'exif_dynamic_data' => empty( $input['exif_dynamic_data'] ) ? 0 : 1,
-			'exif_gps'         => empty( $input['exif_gps'] ) ? 0 : 1,
-			'delete_data_on_deactivation' => empty( $input['delete_data_on_deactivation'] ) ? 0 : 1,
-			'delete_data_on_uninstall' => empty( $input['delete_data_on_uninstall'] ) ? 0 : 1,
+			'default_media_screen' => $default_media_screen,
+			'native_media_collections' => $flag( 'native_media_collections' ),
+			'collection_gallery' => $flag( 'collection_gallery' ),
+			'exif_dynamic_data' => $flag( 'exif_dynamic_data' ),
+			'exif_gps'         => $flag( 'exif_gps' ),
+			'delete_data_on_deactivation' => $flag( 'delete_data_on_deactivation' ),
+			'delete_data_on_uninstall' => $flag( 'delete_data_on_uninstall' ),
 			'deep_folder_mode' => 'nearest_parent',
 		), $appearance_settings );
 	}
@@ -78,6 +89,25 @@ final class Admin {
 			return;
 		}
 		wp_enqueue_style( 'uplink-mbe-admin', UPLINK_MBE_URL . 'assets/admin.css', array(), UPLINK_MBE_ASSET_VERSION );
+		wp_enqueue_script( 'uplink-mbe-settings', UPLINK_MBE_URL . 'assets/settings.js', array(), UPLINK_MBE_ASSET_VERSION, true );
+		wp_localize_script(
+			'uplink-mbe-settings',
+			'uplinkMbeSettings',
+			array(
+				'unsaved'     => __( 'Unsaved changes', 'media-bridge-for-etch' ),
+				'resetConfirm' => __( 'Reset all Media Bridge settings to their defaults?', 'media-bridge-for-etch' ),
+			)
+		);
+	}
+
+	public function reset_settings(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to reset these settings.', 'media-bridge-for-etch' ) );
+		}
+		check_admin_referer( 'uplink_mbe_reset_settings' );
+		Plugin::update_settings( Plugin::defaults() );
+		wp_safe_redirect( add_query_arg( 'uplink_mbe_settings_reset', 1, $this->page_url() ) );
+		exit;
 	}
 
 	public function reconcile(): void {
@@ -121,8 +151,9 @@ final class Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Selects display-only admin content.
 		$active_tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'settings';
 		$gallery_enabled = ! empty( $settings['collection_gallery'] );
+		$manager_experience = ! empty( $settings['default_media_screen'] ) ? 'manager_default' : 'wordpress';
 		$network_cleanup = is_multisite() ? Data_Cleanup::network_settings() : Data_Cleanup::network_defaults();
-		$allowed_tabs = $gallery_enabled ? array( 'settings', 'exif', 'optimization', 'gallery' ) : array( 'settings', 'exif', 'optimization' );
+		$allowed_tabs = array( 'settings', 'exif', 'optimization', 'gallery' );
 		if ( ! in_array( $active_tab, $allowed_tabs, true ) ) {
 			$active_tab = 'settings';
 		}
@@ -148,91 +179,93 @@ final class Admin {
 				<a class="nav-tab <?php echo 'settings' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'settings', $this->page_url() ) ); ?>" <?php echo 'settings' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Settings', 'media-bridge-for-etch' ); ?></a>
 				<a class="nav-tab <?php echo 'exif' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'exif', $this->page_url() ) ); ?>" <?php echo 'exif' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Etch EXIF', 'media-bridge-for-etch' ); ?></a>
 				<a class="nav-tab <?php echo 'optimization' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'optimization', $this->page_url() ) ); ?>" <?php echo 'optimization' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Optimization', 'media-bridge-for-etch' ); ?></a>
-				<?php if ( $gallery_enabled ) : ?>
-					<a class="nav-tab <?php echo 'gallery' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'gallery', $this->page_url() ) ); ?>" <?php echo 'gallery' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Gallery & shortcode', 'media-bridge-for-etch' ); ?></a>
-				<?php endif; ?>
+				<a class="nav-tab <?php echo 'gallery' === $active_tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'gallery', $this->page_url() ) ); ?>" <?php echo 'gallery' === $active_tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Gallery & shortcode', 'media-bridge-for-etch' ); ?></a>
 			</nav>
 
 			<?php if ( 'settings' === $active_tab ) : ?>
-			<form action="options.php" method="post">
+			<form action="options.php" method="post" id="uplink-mbe-main-settings" class="uplink-mbe-settings-form uplink-mbe-settings-form-main">
 				<?php settings_fields( 'uplink_mbe_settings_group' ); ?>
 			<div class="uplink-mbe-grid">
-				<section class="uplink-mbe-card">
-					<h2><?php esc_html_e( 'Media organization mode', 'media-bridge-for-etch' ); ?></h2>
-						<label for="uplink-mbe-provider"><?php esc_html_e( 'Mode', 'media-bridge-for-etch' ); ?></label>
+				<div class="uplink-mbe-settings-stack">
+					<section class="uplink-mbe-card">
+						<h2><?php esc_html_e( 'Collection source', 'media-bridge-for-etch' ); ?></h2>
+						<p><?php esc_html_e( 'Choose where media collections are stored. Etch Collections works without another folder plugin. Choose a supported plugin only when you want Media Bridge to synchronize its folders with Etch.', 'media-bridge-for-etch' ); ?></p>
+						<label for="uplink-mbe-provider"><?php esc_html_e( 'Source', 'media-bridge-for-etch' ); ?></label>
 						<select id="uplink-mbe-provider" name="uplink_mbe_settings[provider]">
-							<option value="native" <?php selected( $settings['provider'], 'native' ); ?>><?php esc_html_e( 'Etch Collections — no third-party plugin', 'media-bridge-for-etch' ); ?></option>
+							<option value="native" <?php selected( $settings['provider'], 'native' ); ?>><?php esc_html_e( 'Etch Collections, built in', 'media-bridge-for-etch' ); ?></option>
 							<?php foreach ( $providers as $id => $provider ) : if ( 'etch' === $id ) { continue; } ?>
-								<option value="<?php echo esc_attr( $id ); ?>" <?php selected( $settings['provider'], $id ); ?>><?php echo esc_html( $provider->label() . ( $provider->is_available() ? '' : ' — not detected' ) ); ?></option>
+								<option value="<?php echo esc_attr( $id ); ?>" <?php selected( $settings['provider'], $id ); ?>><?php echo esc_html( $provider->label() . ( $provider->is_available() ? '' : ' (' . __( 'not detected', 'media-bridge-for-etch' ) . ')' ) ); ?></option>
 							<?php endforeach; ?>
 						</select>
-						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[native_pagination]" value="1" <?php checked( $settings['native_pagination'] ); ?>><span><?php
-							/* translators: %s is the administrator-defined media manager label. */
-							printf( esc_html__( 'Use numbered pagination in %s', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
-						?></span></label>
-						<p class="description"><?php esc_html_e( 'Disabled by default. When disabled, more media loads automatically while scrolling.', 'media-bridge-for-etch' ); ?></p>
-						<label for="uplink-mbe-parent-count-display"><?php esc_html_e( 'Parent collection counts', 'media-bridge-for-etch' ); ?></label>
-						<select id="uplink-mbe-parent-count-display" name="uplink_mbe_settings[parent_count_display]">
-							<option value="direct" <?php selected( $settings['parent_count_display'], 'direct' ); ?>><?php esc_html_e( 'Direct assignments only', 'media-bridge-for-etch' ); ?></option>
-							<option value="cumulative" <?php selected( $settings['parent_count_display'], 'cumulative' ); ?>><?php esc_html_e( 'Including sub-collections', 'media-bridge-for-etch' ); ?></option>
-							<option value="direct_total" <?php selected( $settings['parent_count_display'], 'direct_total' ); ?>><?php esc_html_e( 'Direct / including sub-collections', 'media-bridge-for-etch' ); ?></option>
-						</select>
-						<p class="description"><?php esc_html_e( 'Controls the number shown beside parent collections. For example, 17/23 means 17 items are assigned directly and 23 appear when the parent and its sub-collections are viewed together.', 'media-bridge-for-etch' ); ?></p>
-						<p class="description"><?php esc_html_e( 'Interface appearance and colors are customized from the palette button in the Media manager, where changes can be previewed before saving.', 'media-bridge-for-etch' ); ?></p>
-						<label for="uplink-mbe-manager-label"><?php esc_html_e( 'Media manager label', 'media-bridge-for-etch' ); ?></label>
-						<input type="text" class="regular-text" id="uplink-mbe-manager-label" name="uplink_mbe_settings[manager_label]" value="<?php echo esc_attr( $settings['manager_label'] ); ?>" maxlength="80">
-						<p class="description"><?php esc_html_e( 'Changes the client-facing Media menu, page title, information popup, and media-selection tab. The default is Etch Collections.', 'media-bridge-for-etch' ); ?></p>
-						<section class="uplink-mbe-color-settings" aria-labelledby="uplink-mbe-exif-settings-title">
-							<h3 id="uplink-mbe-exif-settings-title"><?php esc_html_e( 'Image metadata for Etch', 'media-bridge-for-etch' ); ?></h3>
-							<input type="hidden" name="uplink_mbe_settings[exif_dynamic_data]" value="0">
-							<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[exif_dynamic_data]" value="1" <?php checked( $settings['exif_dynamic_data'] ); ?>><span><?php esc_html_e( 'Expose EXIF on Etch image objects', 'media-bridge-for-etch' ); ?></span></label>
-							<p class="description"><?php esc_html_e( 'Adds an exif object to contextual Etch image data and a global attachment-ID lookup under options.upm.img. No legacy featured-image alias is registered.', 'media-bridge-for-etch' ); ?></p>
-							<input type="hidden" name="uplink_mbe_settings[exif_gps]" value="0">
-							<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[exif_gps]" value="1" <?php checked( $settings['exif_gps'] ); ?>><span><?php esc_html_e( 'Include embedded GPS coordinates in Etch data and the attachment editor', 'media-bridge-for-etch' ); ?></span></label>
-							<p class="description uplink-mbe-warning"><?php esc_html_e( 'Disabled by default. Location metadata can reveal where a photograph was taken.', 'media-bridge-for-etch' ); ?></p>
-						</section>
-						<input type="hidden" name="uplink_mbe_settings[collection_gallery]" value="0">
-						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[collection_gallery]" value="1" <?php checked( $gallery_enabled ); ?>><span><?php esc_html_e( 'Enable Collection Gallery', 'media-bridge-for-etch' ); ?></span></label>
-						<p class="description"><?php esc_html_e( 'Enables the Collection Gallery block, shortcode, visual generator, frontend assets, and gallery documentation.', 'media-bridge-for-etch' ); ?></p>
 						<?php if ( $native ) : ?>
-							<input type="hidden" name="uplink_mbe_settings[default_media_screen]" value="0">
-							<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[default_media_screen]" value="1" <?php checked( $settings['default_media_screen'] ); ?>><span><?php
-								/* translators: %s is the administrator-defined media manager label. */
-								printf( esc_html__( 'Make %s the default Media screen', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
-							?></span></label>
-							<p class="description"><?php esc_html_e( 'Changes the Media menu destination, hides its Library submenu link, and opens the media selector on the collections tab without showing its legacy Media Library tab. WordPress native media functionality remains available through direct links and is not disabled.', 'media-bridge-for-etch' ); ?></p>
-							<input type="hidden" name="uplink_mbe_settings[enabled]" value="1">
-							<input type="hidden" name="uplink_mbe_settings[conflict_mode]" value="<?php echo esc_attr( $settings['conflict_mode'] ); ?>">
-							<input type="hidden" name="uplink_mbe_settings[sync_deletions]" value="<?php echo esc_attr( $settings['sync_deletions'] ); ?>">
-							<p class="description"><?php
-								/* translators: %s is the administrator-defined media manager label. */
-								printf( esc_html__( 'Use Media > %s to organize attachments without Wicked Folders or HappyFiles.', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
-							?></p>
-						<?php else : ?>
-						<input type="hidden" name="uplink_mbe_settings[default_media_screen]" value="<?php echo empty( $settings['default_media_screen'] ) ? '0' : '1'; ?>">
-						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[enabled]" value="1" <?php checked( $settings['enabled'] ); ?>><span><?php esc_html_e( 'Enable automatic synchronization', 'media-bridge-for-etch' ); ?></span></label>
-
-						<label for="uplink-mbe-conflict"><?php esc_html_e( 'Conflict resolution', 'media-bridge-for-etch' ); ?></label>
-						<select id="uplink-mbe-conflict" name="uplink_mbe_settings[conflict_mode]">
-							<option value="latest" <?php selected( $settings['conflict_mode'], 'latest' ); ?>><?php esc_html_e( 'Most recent change wins', 'media-bridge-for-etch' ); ?></option>
-							<option value="etch" <?php selected( $settings['conflict_mode'], 'etch' ); ?>><?php esc_html_e( 'Etch always wins', 'media-bridge-for-etch' ); ?></option>
-							<option value="external" <?php selected( $settings['conflict_mode'], 'external' ); ?>><?php
-								/* translators: %s is the name of the selected media folder provider. */
-								printf( esc_html__( '%s always wins', 'media-bridge-for-etch' ), esc_html( $external->label() ) );
-							?></option>
-						</select>
-						<p class="description"><?php esc_html_e( 'The default uses the latest folder or assignment action as the authoritative change.', 'media-bridge-for-etch' ); ?></p>
-
-						<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[sync_deletions]" value="1" <?php checked( $settings['sync_deletions'] ); ?>><span><?php esc_html_e( 'Synchronize folder deletions', 'media-bridge-for-etch' ); ?></span></label>
-						<p class="description uplink-mbe-warning"><?php esc_html_e( 'Disabled by default. When enabled, deleting a mapped folder deletes its counterpart.', 'media-bridge-for-etch' ); ?></p>
+							<div class="uplink-mbe-settings-subsection">
+								<h3><?php esc_html_e( 'Etch Collection behavior', 'media-bridge-for-etch' ); ?></h3>
+								<label for="uplink-mbe-parent-count-display"><?php esc_html_e( 'Parent collection counts', 'media-bridge-for-etch' ); ?></label>
+								<select id="uplink-mbe-parent-count-display" name="uplink_mbe_settings[parent_count_display]">
+									<option value="direct" <?php selected( $settings['parent_count_display'], 'direct' ); ?>><?php esc_html_e( 'Direct assignments only', 'media-bridge-for-etch' ); ?></option>
+									<option value="cumulative" <?php selected( $settings['parent_count_display'], 'cumulative' ); ?>><?php esc_html_e( 'Including sub-collections', 'media-bridge-for-etch' ); ?></option>
+									<option value="direct_total" <?php selected( $settings['parent_count_display'], 'direct_total' ); ?>><?php esc_html_e( 'Direct / including sub-collections', 'media-bridge-for-etch' ); ?></option>
+								</select>
+								<p class="description"><?php esc_html_e( 'Controls the number shown beside parent Etch Collections. For example, 17/23 means 17 items are assigned directly and 23 appear when the parent and its sub-collections are viewed together.', 'media-bridge-for-etch' ); ?></p>
+							</div>
 						<?php endif; ?>
-						<?php submit_button(); ?>
-				</section>
+					</section>
+
+					<?php if ( $native ) : ?>
+						<section class="uplink-mbe-card">
+							<div class="uplink-mbe-section-heading">
+								<h2><?php esc_html_e( 'Media Library experience', 'media-bridge-for-etch' ); ?></h2>
+							</div>
+							<p><?php esc_html_e( 'Choose one media workflow. WordPress keeps its familiar screens, while the Enhanced Manager replaces them with the complete Media Bridge interface.', 'media-bridge-for-etch' ); ?></p>
+							<fieldset class="uplink-mbe-choice-group">
+								<legend><?php esc_html_e( 'Default experience', 'media-bridge-for-etch' ); ?></legend>
+								<label class="uplink-mbe-choice"><input type="radio" name="uplink_mbe_settings[manager_experience]" value="wordpress" <?php checked( $manager_experience, 'wordpress' ); ?>><span><strong><?php esc_html_e( 'WordPress Media Library', 'media-bridge-for-etch' ); ?></strong><small><?php esc_html_e( 'Use the familiar WordPress media screens with optional Etch Collection tools.', 'media-bridge-for-etch' ); ?></small></span></label>
+								<label class="uplink-mbe-choice"><input type="radio" name="uplink_mbe_settings[manager_experience]" value="manager_default" <?php checked( $manager_experience, 'manager_default' ); ?>><span><strong><?php esc_html_e( 'Enhanced Manager as the default', 'media-bridge-for-etch' ); ?></strong><small><?php esc_html_e( 'Replace the Media screen and WordPress media-selection dialogs with the manager and its inserter.', 'media-bridge-for-etch' ); ?></small></span></label>
+							</fieldset>
+							<div class="uplink-mbe-settings-subsection" data-uplink-mbe-wordpress-settings <?php echo 'wordpress' === $manager_experience ? '' : 'hidden'; ?>>
+								<input type="hidden" name="uplink_mbe_settings[native_media_collections]" value="0">
+								<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[native_media_collections]" value="1" <?php checked( $settings['native_media_collections'] ); ?>><span><?php esc_html_e( 'Show Etch Collections in the WordPress Media Library', 'media-bridge-for-etch' ); ?></span></label>
+								<p class="description"><?php esc_html_e( 'Adds the collection sidebar, filtering, upload destinations, attachment assignments, collection editing, and drag-and-drop while retaining native WordPress controls.', 'media-bridge-for-etch' ); ?></p>
+							</div>
+							<div data-uplink-mbe-manager-settings <?php echo 'manager_default' === $manager_experience ? '' : 'hidden'; ?>>
+								<p><?php esc_html_e( 'The Enhanced Manager includes Media Health, richer filters, bulk organization, expanded metadata editing, alternate layouts, and customizable colors.', 'media-bridge-for-etch' ); ?></p>
+								<label for="uplink-mbe-manager-label"><?php esc_html_e( 'Manager label', 'media-bridge-for-etch' ); ?></label>
+								<input type="text" class="regular-text" id="uplink-mbe-manager-label" name="uplink_mbe_settings[manager_label]" value="<?php echo esc_attr( $settings['manager_label'] ); ?>" maxlength="80">
+								<p class="description"><?php esc_html_e( 'Changes the manager menu label, page title, information panel, and media-selection tab. The default is Etch Collections.', 'media-bridge-for-etch' ); ?></p>
+								<input type="hidden" name="uplink_mbe_settings[native_pagination]" value="0">
+								<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[native_pagination]" value="1" <?php checked( $settings['native_pagination'] ); ?>><span><?php esc_html_e( 'Use numbered pagination in the Enhanced Media Manager', 'media-bridge-for-etch' ); ?></span></label>
+								<p class="description"><?php esc_html_e( 'Leave this off to load more media automatically while scrolling.', 'media-bridge-for-etch' ); ?></p>
+								<p class="description"><?php esc_html_e( 'Use the palette button in the Enhanced Media Manager to preview and save its colors.', 'media-bridge-for-etch' ); ?></p>
+							</div>
+							<input type="hidden" name="uplink_mbe_settings[enabled]" value="1">
+						</section>
+					<?php else : ?>
+						<section class="uplink-mbe-card">
+							<h2><?php esc_html_e( 'Folder synchronization', 'media-bridge-for-etch' ); ?></h2>
+							<p><?php esc_html_e( 'Keep Etch collection assignments synchronized with the selected folder plugin.', 'media-bridge-for-etch' ); ?></p>
+							<input type="hidden" name="uplink_mbe_settings[enabled]" value="0">
+							<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[enabled]" value="1" <?php checked( $settings['enabled'] ); ?>><span><?php esc_html_e( 'Enable automatic synchronization', 'media-bridge-for-etch' ); ?></span></label>
+							<label for="uplink-mbe-conflict"><?php esc_html_e( 'Conflict resolution', 'media-bridge-for-etch' ); ?></label>
+							<select id="uplink-mbe-conflict" name="uplink_mbe_settings[conflict_mode]">
+								<option value="latest" <?php selected( $settings['conflict_mode'], 'latest' ); ?>><?php esc_html_e( 'Most recent change wins', 'media-bridge-for-etch' ); ?></option>
+								<option value="etch" <?php selected( $settings['conflict_mode'], 'etch' ); ?>><?php esc_html_e( 'Etch always wins', 'media-bridge-for-etch' ); ?></option>
+								<option value="external" <?php selected( $settings['conflict_mode'], 'external' ); ?>><?php
+									/* translators: %s is the name of the selected media folder provider. */
+									printf( esc_html__( '%s always wins', 'media-bridge-for-etch' ), esc_html( $external->label() ) );
+								?></option>
+							</select>
+							<p class="description"><?php esc_html_e( 'The default uses the latest folder or assignment action as the authoritative change.', 'media-bridge-for-etch' ); ?></p>
+							<input type="hidden" name="uplink_mbe_settings[sync_deletions]" value="0">
+							<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[sync_deletions]" value="1" <?php checked( $settings['sync_deletions'] ); ?>><span><?php esc_html_e( 'Synchronize folder deletions', 'media-bridge-for-etch' ); ?></span></label>
+							<p class="description uplink-mbe-warning"><?php esc_html_e( 'Disabled by default. When enabled, deleting a mapped folder deletes its counterpart.', 'media-bridge-for-etch' ); ?></p>
+						</section>
+					<?php endif; ?>
+				</div>
 
 				<div class="uplink-mbe-sidebar">
 					<section class="uplink-mbe-card uplink-mbe-status-card">
 						<div>
-							<span class="uplink-mbe-eyebrow"><?php esc_html_e( 'Bridge status', 'media-bridge-for-etch' ); ?></span>
+							<span class="uplink-mbe-eyebrow"><?php echo $native ? esc_html__( 'Current setup', 'media-bridge-for-etch' ) : esc_html__( 'Bridge status', 'media-bridge-for-etch' ); ?></span>
 							<h2><?php echo $connected ? ( $native ? esc_html__( 'Ready', 'media-bridge-for-etch' ) : esc_html__( 'Connected', 'media-bridge-for-etch' ) ) : esc_html__( 'Needs attention', 'media-bridge-for-etch' ); ?></h2>
 						</div>
 						<span class="uplink-mbe-status <?php echo $connected ? 'is-connected' : 'is-disconnected'; ?>" role="status" aria-live="polite"><?php echo $connected ? esc_html__( 'Active', 'media-bridge-for-etch' ) : esc_html__( 'Inactive', 'media-bridge-for-etch' ); ?></span>
@@ -240,8 +273,10 @@ final class Admin {
 							<div><dt><?php esc_html_e( 'Version', 'media-bridge-for-etch' ); ?></dt><dd><?php echo esc_html( UPLINK_MBE_VERSION ); ?></dd></div>
 							<div><dt><?php esc_html_e( 'Etch', 'media-bridge-for-etch' ); ?></dt><dd><?php echo $etch_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
 							<?php if ( $native ) : ?>
-								<div><dt><?php esc_html_e( 'Mode', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Native Etch Collections', 'media-bridge-for-etch' ); ?></dd></div>
-								<div><dt><?php esc_html_e( 'Third-party folders', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Not required', 'media-bridge-for-etch' ); ?></dd></div>
+								<div><dt><?php esc_html_e( 'Collection source', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Etch Collections', 'media-bridge-for-etch' ); ?></dd></div>
+								<div><dt><?php esc_html_e( 'WordPress library', 'media-bridge-for-etch' ); ?></dt><dd><?php echo ! empty( $settings['default_media_screen'] ) ? esc_html__( 'Replaced by manager', 'media-bridge-for-etch' ) : ( ! empty( $settings['native_media_collections'] ) ? esc_html__( 'Collections enabled', 'media-bridge-for-etch' ) : esc_html__( 'Native controls only', 'media-bridge-for-etch' ) ); ?></dd></div>
+								<div><dt><?php esc_html_e( 'Enhanced manager', 'media-bridge-for-etch' ); ?></dt><dd><?php echo 'manager_default' === $manager_experience ? esc_html__( 'Default', 'media-bridge-for-etch' ) : esc_html__( 'Not active', 'media-bridge-for-etch' ); ?></dd></div>
+								<div><dt><?php esc_html_e( 'Folder sync', 'media-bridge-for-etch' ); ?></dt><dd><?php esc_html_e( 'Not used', 'media-bridge-for-etch' ); ?></dd></div>
 							<?php else : ?>
 								<div><dt><?php echo esc_html( $external->label() ); ?></dt><dd><?php echo $ext_ok ? esc_html__( 'Available', 'media-bridge-for-etch' ) : esc_html__( 'Not detected', 'media-bridge-for-etch' ); ?></dd></div>
 								<div><dt><?php esc_html_e( 'Conflict policy', 'media-bridge-for-etch' ); ?></dt><dd><?php echo esc_html( $this->conflict_label( $settings['conflict_mode'], $external->label() ) ); ?></dd></div>
@@ -267,24 +302,21 @@ final class Admin {
 							<h3 id="uplink-mbe-uninstall-impact-title"><?php esc_html_e( 'Before deactivating or deleting Media Bridge', 'media-bridge-for-etch' ); ?></h3>
 							<p><?php esc_html_e( 'Collection Gallery blocks, gallery shortcodes, and their Etch builder passthrough stop rendering while the plugin is inactive or deleted. Their saved block and shortcode content is preserved and will render again after Media Bridge is reactivated or reinstalled.', 'media-bridge-for-etch' ); ?></p>
 						</div>
-						<p class="submit"><button type="submit" class="button button-secondary"><?php esc_html_e( 'Save cleanup settings', 'media-bridge-for-etch' ); ?></button></p>
 					</section>
 				</div>
 			</div>
 			</form>
+			<div class="uplink-mbe-floating-save" data-uplink-mbe-floating-save>
+				<span class="uplink-mbe-save-state" data-uplink-mbe-save-state role="status" aria-live="polite"></span>
+				<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post" class="uplink-mbe-reset-form" data-uplink-mbe-reset-form>
+					<input type="hidden" name="action" value="uplink_mbe_reset_settings">
+					<?php wp_nonce_field( 'uplink_mbe_reset_settings' ); ?>
+					<button type="submit" class="button button-secondary" data-uplink-mbe-reset><?php esc_html_e( 'Reset to defaults', 'media-bridge-for-etch' ); ?></button>
+				</form>
+				<button type="submit" form="uplink-mbe-main-settings" class="button button-primary button-large"><?php esc_html_e( 'Save settings', 'media-bridge-for-etch' ); ?></button>
+			</div>
 
-			<?php if ( $native ) : ?>
-			<section class="uplink-mbe-card uplink-mbe-tools">
-				<div><h2><?php esc_html_e( 'Organize the media library', 'media-bridge-for-etch' ); ?></h2><p><?php
-					/* translators: %s is the administrator-defined media manager label. */
-					printf( esc_html__( 'Create two-level collections in %s, upload media, and assign attachments from one dedicated screen.', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
-				?></p></div>
-				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'upload.php?page=etch-collections' ) ); ?>"><?php
-					/* translators: %s is the administrator-defined media manager label. */
-					printf( esc_html__( 'Open %s', 'media-bridge-for-etch' ), esc_html( $settings['manager_label'] ) );
-				?></a>
-			</section>
-			<?php else : ?>
+			<?php if ( ! $native ) : ?>
 			<section class="uplink-mbe-card uplink-mbe-tools">
 				<div><h2><?php esc_html_e( 'Reconcile the bridge', 'media-bridge-for-etch' ); ?></h2><p><?php esc_html_e( 'Match existing folders by hierarchical path, create missing counterparts, and synchronize attachment assignments. Client-side folders deeper than two levels remain intact and use their nearest two-level ancestor in Etch.', 'media-bridge-for-etch' ); ?></p></div>
 				<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
@@ -312,13 +344,14 @@ final class Admin {
 			<?php elseif ( 'optimization' === $active_tab ) : ?>
 				<?php $this->render_optimization_docs(); ?>
 			<?php else : ?>
-				<?php $this->render_gallery_docs( $native ); ?>
+				<?php $this->render_gallery_docs( $native && ! empty( $settings['default_media_screen'] ) ); ?>
 			<?php endif; ?>
 		</div>
 		<?php
 	}
 
 	private function render_exif_docs(): void {
+		$settings = Plugin::settings();
 		$fields = array(
 			array( 'attachment_id', __( 'WordPress media attachment ID.', 'media-bridge-for-etch' ) ),
 			array( 'file_format', __( 'Uppercase file extension.', 'media-bridge-for-etch' ) ),
@@ -334,6 +367,21 @@ final class Admin {
 			array( 'gps.latitude / gps.longitude / gps.altitude_ft', __( 'Location values when GPS exposure is enabled and the source file contains them.', 'media-bridge-for-etch' ) ),
 		);
 		?>
+		<section class="uplink-mbe-card uplink-mbe-feature-settings" aria-labelledby="uplink-mbe-exif-settings-title">
+			<div class="uplink-mbe-section-heading">
+				<div><h2 id="uplink-mbe-exif-settings-title"><?php esc_html_e( 'Etch image metadata', 'media-bridge-for-etch' ); ?></h2><p><?php esc_html_e( 'Choose which attachment metadata Etch can use as dynamic data.', 'media-bridge-for-etch' ); ?></p></div>
+			</div>
+			<form action="options.php" method="post" class="uplink-mbe-settings-form">
+				<?php settings_fields( 'uplink_mbe_settings_group' ); ?>
+				<input type="hidden" name="uplink_mbe_settings[exif_dynamic_data]" value="0">
+				<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[exif_dynamic_data]" value="1" <?php checked( $settings['exif_dynamic_data'] ); ?>><span><?php esc_html_e( 'Expose EXIF on Etch image objects', 'media-bridge-for-etch' ); ?></span></label>
+				<p class="description"><?php esc_html_e( 'Adds an EXIF object to contextual Etch image data and a global attachment-ID lookup under options.upm.img.', 'media-bridge-for-etch' ); ?></p>
+				<input type="hidden" name="uplink_mbe_settings[exif_gps]" value="0">
+				<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[exif_gps]" value="1" <?php checked( $settings['exif_gps'] ); ?>><span><?php esc_html_e( 'Include embedded GPS coordinates in Etch data and the attachment editor', 'media-bridge-for-etch' ); ?></span></label>
+				<p class="description uplink-mbe-warning"><?php esc_html_e( 'Disabled by default. Location metadata can reveal where a photograph was taken.', 'media-bridge-for-etch' ); ?></p>
+				<?php submit_button( __( 'Save EXIF settings', 'media-bridge-for-etch' ) ); ?>
+			</form>
+		</section>
 		<section class="uplink-mbe-card uplink-mbe-docs">
 			<h2><?php esc_html_e( 'EXIF dynamic data in Etch', 'media-bridge-for-etch' ); ?></h2>
 			<p><?php esc_html_e( 'Media Bridge adds normalized image metadata to', 'media-bridge-for-etch' ); ?> <a href="<?php echo esc_url( 'https://etchwp.com/?aff=77d60d8c' ); ?>" target="_blank" rel="sponsored noopener noreferrer">Etch</a>. <?php esc_html_e( 'Missing fields resolve to null. WordPress may omit metadata that was removed before upload; Media Bridge reads the retained original image when WordPress generated a scaled derivative.', 'media-bridge-for-etch' ); ?></p>
@@ -359,7 +407,7 @@ final class Admin {
 			</div>
 			<div class="uplink-mbe-docs-callout">
 				<h3><?php esc_html_e( 'GPS privacy', 'media-bridge-for-etch' ); ?></h3>
-				<p><?php esc_html_e( 'GPS fields are null unless “Expose GPS coordinates” is enabled in Settings. Enable this only when publishing the image location is intentional.', 'media-bridge-for-etch' ); ?></p>
+				<p><?php esc_html_e( 'GPS fields are null unless the GPS setting above is enabled. Turn it on only when publishing the image location is intentional.', 'media-bridge-for-etch' ); ?></p>
 			</div>
 		</section>
 		<?php
@@ -386,6 +434,8 @@ final class Admin {
 	}
 
 	private function render_gallery_docs( bool $show_generator = false ): void {
+		$settings        = Plugin::settings();
+		$gallery_enabled = ! empty( $settings['collection_gallery'] );
 		$basic_attributes = array(
 			array( 'collection', __( 'Required', 'media-bridge-for-etch' ), __( 'Collection ID or slug used as the gallery source.', 'media-bridge-for-etch' ) ),
 			array( 'include_children', 'false', __( 'Include images assigned to child collections.', 'media-bridge-for-etch' ) ),
@@ -421,10 +471,22 @@ final class Admin {
 			array( 'lightbox_caption_weight', '400', __( 'Caption weight from 300 through 900.', 'media-bridge-for-etch' ) ),
 		);
 		?>
+		<section class="uplink-mbe-card uplink-mbe-feature-settings" aria-labelledby="uplink-mbe-gallery-settings-title">
+			<div class="uplink-mbe-section-heading">
+				<div><h2 id="uplink-mbe-gallery-settings-title"><?php esc_html_e( 'Collection Gallery', 'media-bridge-for-etch' ); ?></h2><p><?php esc_html_e( 'Turn on the gallery block, shortcode, visual generator, and frontend gallery assets.', 'media-bridge-for-etch' ); ?></p></div>
+				<span class="uplink-mbe-badge is-optional"><?php esc_html_e( 'Optional', 'media-bridge-for-etch' ); ?></span>
+			</div>
+			<form action="options.php" method="post" class="uplink-mbe-settings-form">
+				<?php settings_fields( 'uplink_mbe_settings_group' ); ?>
+				<input type="hidden" name="uplink_mbe_settings[collection_gallery]" value="0">
+				<label class="uplink-mbe-toggle"><input type="checkbox" name="uplink_mbe_settings[collection_gallery]" value="1" <?php checked( $gallery_enabled ); ?>><span><?php esc_html_e( 'Enable Collection Gallery', 'media-bridge-for-etch' ); ?></span></label>
+				<?php submit_button( __( 'Save gallery setting', 'media-bridge-for-etch' ) ); ?>
+			</form>
+		</section>
 		<section class="uplink-mbe-card uplink-mbe-docs">
 			<h2><?php esc_html_e( 'Collection Gallery', 'media-bridge-for-etch' ); ?></h2>
 			<p><?php esc_html_e( 'Build a gallery from a collection folder. New images added to the collection are reflected automatically.', 'media-bridge-for-etch' ); ?></p>
-			<?php if ( $show_generator ) : ?>
+			<?php if ( $show_generator && $gallery_enabled ) : ?>
 				<div class="uplink-mbe-docs-generator">
 					<div><h3><?php esc_html_e( 'Shortcode generator', 'media-bridge-for-etch' ); ?></h3><p><?php esc_html_e( 'Build and preview a gallery in the media manager, then copy its ready-to-use shortcode.', 'media-bridge-for-etch' ); ?></p></div>
 					<a class="button button-primary" href="<?php echo esc_url( add_query_arg( 'mbe_gallery_generator', '1', admin_url( 'upload.php?page=etch-collections' ) ) ); ?>"><?php esc_html_e( 'Open shortcode generator', 'media-bridge-for-etch' ); ?></a>
@@ -479,6 +541,9 @@ final class Admin {
 		}
 		if ( filter_input( INPUT_GET, 'uplink_mbe_log_cleared', FILTER_VALIDATE_BOOLEAN ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Synchronization history cleared.', 'media-bridge-for-etch' ) . '</p></div>';
+		}
+		if ( filter_input( INPUT_GET, 'uplink_mbe_settings_reset', FILTER_VALIDATE_BOOLEAN ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Media Bridge settings were reset to their defaults.', 'media-bridge-for-etch' ) . '</p></div>';
 		}
 	}
 

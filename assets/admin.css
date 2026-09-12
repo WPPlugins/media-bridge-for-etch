@@ -28,14 +28,108 @@
 }
 
 .uplink-mbe-grid > .uplink-mbe-card,
-.uplink-mbe-sidebar > .uplink-mbe-card {
+.uplink-mbe-sidebar > .uplink-mbe-card,
+.uplink-mbe-settings-stack > .uplink-mbe-card {
 	margin: 0;
 }
 
+.uplink-mbe-settings-stack,
 .uplink-mbe-sidebar {
 	display: grid;
 	align-content: start;
 	gap: 20px;
+}
+
+.uplink-mbe-section-heading {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+}
+
+.uplink-mbe-section-heading h2,
+.uplink-mbe-section-heading p {
+	margin-top: 0;
+}
+
+.uplink-mbe-section-heading p {
+	margin-bottom: 0;
+}
+
+.uplink-mbe-badge {
+	flex: 0 0 auto;
+	padding: 4px 9px;
+	border-radius: 999px;
+	background: #edf7ee;
+	color: #315f3a;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+}
+
+.uplink-mbe-badge.is-optional {
+	background: #f0f0f1;
+	color: #50575e;
+}
+
+.uplink-mbe-choice-group {
+	display: grid;
+	gap: 10px;
+	margin: 22px 0;
+	padding: 0;
+	border: 0;
+}
+
+.uplink-mbe-choice-group legend {
+	margin-bottom: 2px;
+	font-weight: 600;
+}
+
+.uplink-mbe-choice {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin: 0;
+	padding: 13px 14px;
+	border: 1px solid #d5cec4;
+	border-radius: 9px;
+	background: #fff;
+	cursor: pointer;
+}
+
+.uplink-mbe-choice:has(input:checked) {
+	border-color: var(--mbe-admin-accent);
+	box-shadow: 0 0 0 1px var(--mbe-admin-accent);
+	background: var(--mbe-admin-accent-soft);
+}
+
+.uplink-mbe-choice input {
+	margin-top: 2px;
+}
+
+.uplink-mbe-choice span,
+.uplink-mbe-choice strong,
+.uplink-mbe-choice small {
+	display: block;
+}
+
+.uplink-mbe-choice small {
+	margin-top: 3px;
+	color: var(--mbe-admin-muted);
+	font-weight: 400;
+	line-height: 1.45;
+}
+
+.uplink-mbe-settings-subsection {
+	margin-top: 24px;
+	padding-top: 20px;
+	border-top: 1px solid var(--mbe-admin-border);
+}
+
+.uplink-mbe-settings-subsection h3 {
+	margin: 0;
+	font-size: 15px;
 }
 
 .uplink-mbe-tabs {
@@ -145,7 +239,7 @@
 	margin: 0;
 }
 
-.uplink-mbe-card label:not(.uplink-mbe-toggle) {
+.uplink-mbe-card label:not(.uplink-mbe-toggle):not(.uplink-mbe-choice) {
 	display: block;
 	font-weight: 600;
 	margin: 18px 0 6px;
@@ -251,6 +345,40 @@
 	margin-bottom: 0;
 }
 
+.uplink-mbe-settings-form-main {
+	padding-bottom: 84px;
+}
+
+.uplink-mbe-floating-save {
+	position: fixed;
+	right: 28px;
+	bottom: 24px;
+	z-index: 1001;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px;
+	border: 1px solid var(--mbe-admin-border);
+	border-radius: 12px;
+	background: var(--mbe-admin-surface);
+	box-shadow: 0 10px 30px rgb(43 33 28 / 18%);
+}
+
+.uplink-mbe-floating-save .uplink-mbe-reset-form {
+	margin: 0;
+}
+
+.uplink-mbe-save-state {
+	display: none;
+	padding: 0 6px;
+	color: #8a2424;
+	font-weight: 600;
+}
+
+.uplink-mbe-floating-save.is-dirty .uplink-mbe-save-state {
+	display: inline;
+}
+
 .uplink-mbe-log td:first-child {
 	white-space: nowrap;
 }
@@ -315,6 +443,13 @@
 	.uplink-mbe-contrast-result {
 		grid-column: 1 / -1;
 		margin-top: -6px;
+	}
+
+	.uplink-mbe-floating-save {
+		right: 12px;
+		bottom: 12px;
+		left: 12px;
+		justify-content: flex-end;
 	}
 }
 

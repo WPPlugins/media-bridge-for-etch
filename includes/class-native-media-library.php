@@ -24,8 +24,18 @@ final class Native_Media_Library {
 
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
+		add_action( 'add_meta_boxes_attachment', array( $this, 'image_editor_collection_meta_box' ) );
+		add_action( 'edit_form_top', array( $this, 'image_editor_context_fields' ) );
+		add_filter( 'admin_body_class', array( $this, 'image_editor_body_class' ) );
+		add_filter( 'redirect_post_location', array( $this, 'preserve_image_editor_context' ), 10, 2 );
 		add_action( 'wp_enqueue_media', array( $this, 'media_modal_assets' ) );
+		add_action( 'wp_enqueue_media', array( $this, 'native_collection_assets' ), 20 );
+		add_filter( 'ajax_query_attachments_args', array( $this, 'filter_native_collection_query' ) );
+		add_action( 'pre_get_posts', array( $this, 'filter_native_media_list_query' ) );
+		add_filter( 'attachment_fields_to_edit', array( $this, 'native_collection_attachment_field' ), 20, 2 );
+		add_filter( 'attachment_fields_to_save', array( $this, 'save_native_collection_attachment_field' ), 20, 2 );
 		add_action( 'wp_ajax_uplink_mbe_native_state', array( $this, 'ajax_state' ) );
+		add_action( 'wp_ajax_uplink_mbe_native_collections_state', array( $this, 'ajax_native_collections_state' ) );
 		add_action( 'wp_ajax_uplink_mbe_save_collection', array( $this, 'ajax_save_collection' ) );
 		add_action( 'wp_ajax_uplink_mbe_reorder_collections', array( $this, 'ajax_reorder_collections' ) );
 		add_action( 'wp_ajax_uplink_mbe_delete_collection', array( $this, 'ajax_delete_collection' ) );
@@ -37,12 +47,14 @@ final class Native_Media_Library {
 		add_action( 'wp_ajax_uplink_mbe_save_appearance', array( $this, 'ajax_save_appearance' ) );
 		add_action( 'wp_ajax_uplink_mbe_delete_media', array( $this, 'ajax_delete_media' ) );
 		add_action( 'add_attachment', array( $this, 'invalidate_media_health' ) );
+		add_action( 'add_attachment', array( $this, 'assign_native_upload_collection' ), 20 );
 		add_action( 'edit_attachment', array( $this, 'invalidate_media_health' ) );
 		add_action( 'delete_attachment', array( $this, 'invalidate_media_health' ) );
 	}
 
 	public function media_modal_assets(): void {
-		if ( ! current_user_can( 'upload_files' ) || ! $this->etch->is_available() || 'native' !== Plugin::settings()['provider'] ) {
+		$settings = Plugin::settings();
+		if ( ! current_user_can( 'upload_files' ) || ! $this->etch->is_available() || 'native' !== $settings['provider'] || empty( $settings['default_media_screen'] ) ) {
 			return;
 		}
 		$manager_label = $this->manager_label();
@@ -98,6 +110,7 @@ final class Native_Media_Library {
 					'decorative'     => __( 'Decorative', 'media-bridge-for-etch' ),
 					'caption'        => __( 'Caption', 'media-bridge-for-etch' ),
 					'description'    => __( 'Description', 'media-bridge-for-etch' ),
+					'editImage'      => __( 'Edit image', 'media-bridge-for-etch' ),
 					'saveChanges'    => __( 'Save changes', 'media-bridge-for-etch' ),
 					'insertMedia'    => __( 'Insert', 'media-bridge-for-etch' ),
 					'replaceFeaturedImage' => __( 'Replace featured image', 'media-bridge-for-etch' ),
@@ -187,6 +200,373 @@ final class Native_Media_Library {
 		);
 	}
 
+	/**
+	 * Add Etch Collections to WordPress's media screens without replacing them.
+	 */
+	public function native_collection_assets(): void {
+		if ( ! $this->native_collections_are_enabled() || ! current_user_can( 'upload_files' ) ) {
+			return;
+		}
+
+		// The full manager already owns its collection navigation and uploader.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This value only identifies the current admin screen.
+		if ( isset( $_GET['page'] ) && self::PAGE_SLUG === sanitize_key( wp_unslash( $_GET['page'] ) ) ) {
+			return;
+		}
+
+		$taxonomy = get_taxonomy( $this->etch->taxonomy() );
+		$native_collections_asset_version = UPLINK_MBE_ASSET_VERSION . '.30';
+		wp_enqueue_style( 'uplink-mbe-native-collections', UPLINK_MBE_URL . 'assets/native-collections.css', array( 'media-views' ), $native_collections_asset_version );
+		wp_enqueue_script( 'uplink-mbe-native-collections', UPLINK_MBE_URL . 'assets/native-collections.js', array( 'media-views', 'wp-util', 'jquery-ui-draggable', 'jquery-ui-droppable' ), $native_collections_asset_version, true );
+		wp_localize_script(
+			'uplink-mbe-native-collections',
+			'uplinkMbeNativeCollections',
+			array(
+				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
+				'nonce'       => wp_create_nonce( self::NONCE ),
+				'collections' => $this->native_collection_data(),
+				'counts'      => $this->native_collection_counts(),
+				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
+				'canAssign'   => $taxonomy && current_user_can( $taxonomy->cap->assign_terms ),
+				'canManage'   => $taxonomy && current_user_can( $taxonomy->cap->manage_terms ),
+				'strings'     => array(
+					'collections'   => __( 'Etch Collections', 'media-bridge-for-etch' ),
+					'allMedia'      => __( 'All media', 'media-bridge-for-etch' ),
+					'uncategorized' => __( 'Uncategorized', 'media-bridge-for-etch' ),
+					'collapse'      => __( 'Collapse Etch Collections', 'media-bridge-for-etch' ),
+					'expand'        => __( 'Expand Etch Collections', 'media-bridge-for-etch' ),
+					'destination'   => __( 'Etch Collection', 'media-bridge-for-etch' ),
+					'uploadHelp'    => __( 'Assign newly uploaded files to a collection.', 'media-bridge-for-etch' ),
+					'newCollection' => __( 'New collection', 'media-bridge-for-etch' ),
+					'addChild'      => __( 'Add child collection', 'media-bridge-for-etch' ),
+					'editCollection' => __( 'Edit collection', 'media-bridge-for-etch' ),
+					'deleteCollection' => __( 'Delete collection', 'media-bridge-for-etch' ),
+					'collectionName' => __( 'Collection name', 'media-bridge-for-etch' ),
+					'parentCollection' => __( 'Parent collection', 'media-bridge-for-etch' ),
+					'topLevel'      => __( 'Top level', 'media-bridge-for-etch' ),
+					'createCollection' => __( 'Create collection', 'media-bridge-for-etch' ),
+					'cancel'        => __( 'Cancel', 'media-bridge-for-etch' ),
+					'collectionCreated' => __( 'Collection created.', 'media-bridge-for-etch' ),
+					'collectionUpdated' => __( 'Collection updated.', 'media-bridge-for-etch' ),
+					'collectionDeleted' => __( 'Collection deleted.', 'media-bridge-for-etch' ),
+					/* translators: %s is the collection name. */
+					'confirmDelete' => __( 'Delete “%s”? Media files will remain in the library.', 'media-bridge-for-etch' ),
+					/* translators: %s is the collection name. */
+					'confirmDeleteWithChildren' => __( 'Delete “%s”? Its child collections will be moved to the top level. Media files will remain in the library.', 'media-bridge-for-etch' ),
+					'assignHelp'    => __( 'Drag media onto a collection to assign it.', 'media-bridge-for-etch' ),
+					'dragAssignOne' => __( 'Assign 1 item', 'media-bridge-for-etch' ),
+					/* translators: %d is the number of selected media items. */
+					'dragAssignMany' => __( 'Assign %d items', 'media-bridge-for-etch' ),
+					'dragAssignHelp' => __( 'Drop onto a collection', 'media-bridge-for-etch' ),
+					'reorderInstructions' => __( 'Drag to reorder, or press Alt plus the Up or Down arrow key.', 'media-bridge-for-etch' ),
+					'orderSaved'     => __( 'Collection order saved.', 'media-bridge-for-etch' ),
+					/* translators: %d is the number of media items assigned. */
+					'assigned'      => __( '%d media items assigned.', 'media-bridge-for-etch' ),
+					/* translators: %d is the number of media items moved to Uncategorized. */
+					'cleared'       => __( '%d media items moved to Uncategorized.', 'media-bridge-for-etch' ),
+					'error'         => __( 'The collection could not be updated.', 'media-bridge-for-etch' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Apply an Etch Collection selected in a native WordPress media browser.
+	 *
+	 * @param array<string, mixed> $query WordPress attachment query arguments.
+	 * @return array<string, mixed>
+	 */
+	public function filter_native_collection_query( array $query ): array {
+		if ( ! $this->native_collections_are_enabled() ) {
+			return $query;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WordPress verifies the media query request; this only adds a read-only taxonomy filter.
+		$request_query = isset( $_REQUEST['query'] ) && is_array( $_REQUEST['query'] ) ? wp_unslash( $_REQUEST['query'] ) : array();
+		$collection_id = absint( $request_query['uplink_mbe_collection'] ?? 0 );
+		$uncategorized = ! empty( $request_query['uplink_mbe_uncategorized'] );
+		if ( ! $collection_id && ! $uncategorized ) {
+			return $query;
+		}
+
+		$clause = array(
+			'taxonomy' => $this->etch->taxonomy(),
+			'operator' => 'NOT EXISTS',
+		);
+		if ( $collection_id && $this->etch->get_term( $collection_id ) ) {
+			$clause = array(
+				'taxonomy'         => $this->etch->taxonomy(),
+				'field'            => 'term_id',
+				'terms'            => array( $collection_id ),
+				'include_children' => true,
+			);
+		} elseif ( ! $uncategorized ) {
+			return $query;
+		}
+
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- The selected collection defines the requested media view.
+		$tax_query   = isset( $query['tax_query'] ) && is_array( $query['tax_query'] ) ? $query['tax_query'] : array();
+		$tax_query[] = $clause;
+		if ( 1 < count( $tax_query ) && ! isset( $tax_query['relation'] ) ) {
+			$tax_query['relation'] = 'AND';
+		}
+		$query['tax_query'] = $tax_query;
+
+		return $query;
+	}
+
+	/**
+	 * Apply the selected Etch Collection to the native list-mode Media Library.
+	 *
+	 * @param \WP_Query $query Current admin query.
+	 */
+	public function filter_native_media_list_query( \WP_Query $query ): void {
+		if ( ! is_admin() || ! $query->is_main_query() || ! $this->native_collections_are_enabled() || 'attachment' !== $query->get( 'post_type' ) ) {
+			return;
+		}
+
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- These values only filter the read-only Media Library query.
+		$collection_id = isset( $_GET['uplink_mbe_collection'] ) ? absint( $_GET['uplink_mbe_collection'] ) : 0;
+		$uncategorized = ! empty( $_GET['uplink_mbe_uncategorized'] );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( ! $collection_id && ! $uncategorized ) {
+			return;
+		}
+
+		$clause = array(
+			'taxonomy' => $this->etch->taxonomy(),
+			'operator' => 'NOT EXISTS',
+		);
+		if ( $collection_id && $this->etch->get_term( $collection_id ) ) {
+			$clause = array(
+				'taxonomy'         => $this->etch->taxonomy(),
+				'field'            => 'term_id',
+				'terms'            => array( $collection_id ),
+				'include_children' => true,
+			);
+		} elseif ( ! $uncategorized ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- The selected collection defines the requested media view.
+		$tax_query   = $query->get( 'tax_query' );
+		$tax_query   = is_array( $tax_query ) ? $tax_query : array();
+		$tax_query[] = $clause;
+		if ( 1 < count( $tax_query ) && ! isset( $tax_query['relation'] ) ) {
+			$tax_query['relation'] = 'AND';
+		}
+		$query->set( 'tax_query', $tax_query );
+	}
+
+	/**
+	 * Return current collection names, hierarchy, and counts to the native sidebar.
+	 */
+	public function ajax_native_collections_state(): void {
+		$this->verify_request( false, false );
+		wp_send_json_success(
+			array(
+				'collections' => $this->native_collection_data(),
+				'counts'      => $this->native_collection_counts(),
+			)
+		);
+	}
+
+	/**
+	 * Add collection assignments to the native attachment details form.
+	 *
+	 * @param array<string, mixed> $fields     Attachment fields.
+	 * @param \WP_Post             $attachment Attachment post.
+	 * @return array<string, mixed>
+	 */
+	public function native_collection_attachment_field( array $fields, \WP_Post $attachment ): array {
+		if ( ! $this->native_collections_are_enabled() || ! current_user_can( 'edit_post', $attachment->ID ) ) {
+			return $fields;
+		}
+		$taxonomy = get_taxonomy( $this->etch->taxonomy() );
+		if ( ! $taxonomy || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+			return $fields;
+		}
+
+		$assigned = wp_get_object_terms( $attachment->ID, $this->etch->taxonomy(), array( 'fields' => 'ids' ) );
+		$assigned = is_wp_error( $assigned ) ? array() : array_map( 'intval', $assigned );
+		$collections = $this->native_collection_data();
+		$children_by_parent = array();
+		foreach ( $collections as $collection ) {
+			$children_by_parent[ (int) $collection['parent'] ][] = $collection;
+		}
+
+		$html     = '<input type="hidden" name="attachments[' . (int) $attachment->ID . '][uplink_mbe_collections_present]" value="1">';
+		$html    .= '<div class="uplink-mbe-native-assignment-list">';
+		$rendered = array();
+		$render_group = function ( array $collection, bool $is_child = false ) use ( &$render_group, &$rendered, $children_by_parent, $assigned, $attachment ): string {
+			$collection_id = (int) $collection['id'];
+			if ( isset( $rendered[ $collection_id ] ) ) {
+				return '';
+			}
+			$rendered[ $collection_id ] = true;
+			$children = $children_by_parent[ $collection_id ] ?? array();
+			$classes  = 'uplink-mbe-native-assignment-option';
+			$classes .= $is_child ? ' is-child' : '';
+			$classes .= $children ? ' has-children' : '';
+
+			$group  = '<div class="uplink-mbe-native-assignment-group' . ( $children ? ' has-children' : '' ) . '">';
+			$group .= '<label class="' . esc_attr( $classes ) . '">';
+			$group .= '<input type="checkbox" name="attachments[' . (int) $attachment->ID . '][uplink_mbe_collections][]" value="' . $collection_id . '" ' . checked( in_array( $collection_id, $assigned, true ), true, false ) . '>';
+			$group .= '<span>' . esc_html( $collection['name'] ) . '</span></label>';
+			if ( $children ) {
+				/* translators: %s is a parent collection name. */
+				$group .= '<div class="uplink-mbe-native-assignment-children" role="group" aria-label="' . esc_attr( sprintf( __( 'Subcollections: %s', 'media-bridge-for-etch' ), $collection['name'] ) ) . '">';
+				foreach ( $children as $child ) {
+					$group .= $render_group( $child, true );
+				}
+				$group .= '</div>';
+			}
+			return $group . '</div>';
+		};
+		foreach ( $children_by_parent[0] ?? array() as $collection ) {
+			$html .= $render_group( $collection );
+		}
+		foreach ( $collections as $collection ) {
+			if ( ! isset( $rendered[ (int) $collection['id'] ] ) ) {
+				$html .= $render_group( $collection, (bool) $collection['parent'] );
+			}
+		}
+		$html .= '</div>';
+
+		$fields['uplink_mbe_collections'] = array(
+			'label' => __( 'Etch Collections', 'media-bridge-for-etch' ),
+			'input' => 'html',
+			'html'  => $html,
+			'helps' => __( 'Leave every collection unchecked to keep this item uncategorized.', 'media-bridge-for-etch' ),
+		);
+
+		return $fields;
+	}
+
+	/**
+	 * Save collection assignments from the native attachment details form.
+	 *
+	 * @param array<string, mixed> $post       Attachment data being saved.
+	 * @param array<string, mixed> $attachment Submitted attachment fields.
+	 * @return array<string, mixed>
+	 */
+	public function save_native_collection_attachment_field( array $post, array $attachment ): array {
+		if ( ! $this->native_collections_are_enabled() || empty( $attachment['uplink_mbe_collections_present'] ) ) {
+			return $post;
+		}
+		$attachment_id = absint( $post['ID'] ?? 0 );
+		$taxonomy      = get_taxonomy( $this->etch->taxonomy() );
+		if ( ! $attachment_id || ! $taxonomy || ! current_user_can( 'edit_post', $attachment_id ) || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+			return $post;
+		}
+
+		$submitted = isset( $attachment['uplink_mbe_collections'] ) && is_array( $attachment['uplink_mbe_collections'] ) ? $attachment['uplink_mbe_collections'] : array();
+		$term_ids  = array_values( array_unique( array_filter( array_map( 'absint', $submitted ) ) ) );
+		$term_ids  = array_values( array_filter( $term_ids, fn( int $term_id ): bool => (bool) $this->etch->get_term( $term_id ) ) );
+		wp_set_object_terms( $attachment_id, $term_ids, $this->etch->taxonomy(), false );
+
+		return $post;
+	}
+
+	/**
+	 * Assign a native WordPress upload to its selected Etch Collection.
+	 */
+	public function assign_native_upload_collection( int $attachment_id ): void {
+		if ( ! $this->native_collections_are_enabled() ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WordPress verifies the upload request before creating the attachment.
+		$collection_id = absint( $_REQUEST['uplink_mbe_collection'] ?? 0 );
+		$taxonomy      = get_taxonomy( $this->etch->taxonomy() );
+		if ( ! $collection_id || ! $taxonomy || ! current_user_can( $taxonomy->cap->assign_terms ) || ! $this->etch->get_term( $collection_id ) ) {
+			return;
+		}
+		wp_set_object_terms( $attachment_id, array( $collection_id ), $this->etch->taxonomy(), false );
+	}
+
+	private function native_collections_are_enabled(): bool {
+		$settings = Plugin::settings();
+		return 'native' === $settings['provider'] && empty( $settings['default_media_screen'] ) && ! empty( $settings['native_media_collections'] ) && $this->etch->is_available();
+	}
+
+	/**
+	 * @return array<int, array{id:int,name:string,parent:int,depth:int,count:int,totalCount:int}>
+	 */
+	private function native_collection_data(): array {
+		$terms = $this->etch->get_terms();
+		if ( is_wp_error( $terms ) ) {
+			return array();
+		}
+		$terms       = $this->etch->order_terms_hierarchically( $terms );
+		$count_mode  = Plugin::settings()['parent_count_display'];
+		$needs_total = in_array( $count_mode, array( 'cumulative', 'direct_total' ), true );
+		$parents     = array();
+		foreach ( $terms as $term ) {
+			$parents[ (int) $term->term_id ] = (int) $term->parent;
+		}
+		$parent_ids = array_fill_keys( array_filter( array_values( $parents ) ), true );
+
+		$data = array();
+		foreach ( $terms as $term ) {
+			$term_id      = (int) $term->term_id;
+			$direct_count = (int) $term->count;
+			$total_count  = $direct_count;
+			if ( $needs_total && isset( $parent_ids[ $term_id ] ) ) {
+				$descendants = get_term_children( $term_id, $this->etch->taxonomy() );
+				if ( ! is_wp_error( $descendants ) && $descendants ) {
+					$object_ids = get_objects_in_term( array_merge( array( $term_id ), array_map( 'intval', $descendants ) ), $this->etch->taxonomy() );
+					if ( ! is_wp_error( $object_ids ) ) {
+						$total_count = count( array_unique( array_map( 'intval', $object_ids ) ) );
+					}
+				}
+			}
+
+			$depth  = 0;
+			$parent = (int) $term->parent;
+			$seen   = array();
+			while ( $parent && isset( $parents[ $parent ] ) && ! isset( $seen[ $parent ] ) ) {
+				$seen[ $parent ] = true;
+				++$depth;
+				$parent = $parents[ $parent ];
+			}
+			$data[] = array(
+				'id'         => $term_id,
+				'name'       => $term->name,
+				'parent'     => (int) $term->parent,
+				'depth'      => $depth,
+				'count'      => $direct_count,
+				'totalCount' => $total_count,
+			);
+		}
+		return $data;
+	}
+
+	/**
+	 * @return array{all:int,uncategorized:int}
+	 */
+	private function native_collection_counts(): array {
+		$count_posts = wp_count_posts( 'attachment' );
+		$query       = new WP_Query(
+			array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- A NOT EXISTS query is required for the native uncategorized filter count.
+				'tax_query'      => array(
+					array(
+						'taxonomy' => $this->etch->taxonomy(),
+						'operator' => 'NOT EXISTS',
+					),
+				),
+			)
+		);
+		return array(
+			'all'           => isset( $count_posts->inherit ) ? (int) $count_posts->inherit : 0,
+			'uncategorized' => (int) $query->found_posts,
+		);
+	}
+
 	private function upload_destinations(): array {
 		$terms = $this->etch->get_terms();
 		if ( is_wp_error( $terms ) ) {
@@ -221,7 +601,7 @@ final class Native_Media_Library {
 
 	public function menu(): void {
 		$settings = Plugin::settings();
-		if ( 'native' !== $settings['provider'] ) {
+		if ( 'native' !== $settings['provider'] || empty( $settings['default_media_screen'] ) ) {
 			return;
 		}
 
@@ -232,15 +612,40 @@ final class Native_Media_Library {
 			'upload_files',
 			self::PAGE_SLUG,
 			array( $this, 'render' ),
-			empty( $settings['default_media_screen'] ) ? null : 0
+			0
 		);
-
-		if ( ! empty( $settings['default_media_screen'] ) ) {
-			remove_submenu_page( 'upload.php', 'upload.php' );
-		}
+		remove_submenu_page( 'upload.php', 'upload.php' );
 	}
 
 	public function assets( string $hook ): void {
+		$image_editor_id = $this->requested_image_editor_id();
+		if ( $image_editor_id ) {
+			$manager_is_default = ! empty( Plugin::settings()['default_media_screen'] );
+			$fallback_return_url = \uplink_mbe_get_library_url( $manager_is_default ? $image_editor_id : 0 );
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This URL only controls navigation after editing.
+			$requested_return_url = isset( $_GET['uplink_mbe_return'] ) ? esc_url_raw( wp_unslash( $_GET['uplink_mbe_return'] ) ) : '';
+			$return_url           = wp_validate_redirect( $requested_return_url, $fallback_return_url );
+
+			wp_enqueue_style( 'uplink-mbe-image-editor', UPLINK_MBE_URL . 'assets/image-editor.css', array(), UPLINK_MBE_ASSET_VERSION . '.1' );
+			wp_add_inline_style( 'uplink-mbe-image-editor', $this->custom_color_css() );
+			wp_enqueue_script( 'uplink-mbe-image-editor', UPLINK_MBE_URL . 'assets/image-editor.js', array( 'jquery', 'image-edit' ), UPLINK_MBE_ASSET_VERSION, true );
+			wp_localize_script(
+				'uplink-mbe-image-editor',
+				'uplinkMbeImageEditor',
+				array(
+					'attachmentId' => $image_editor_id,
+					'returnUrl'     => $return_url,
+					'returnLabel'   => $manager_is_default ? __( 'Back to media manager', 'media-bridge-for-etch' ) : __( 'Back to media', 'media-bridge-for-etch' ),
+					'uploadUrl'     => \uplink_mbe_get_library_url( 0, 'upload' ),
+				)
+			);
+			return;
+		}
+
+		if ( in_array( $hook, array( 'upload.php', 'media-new.php', 'post.php', 'post-new.php' ), true ) ) {
+			$this->native_collection_assets();
+		}
+
 		if ( 'media_page_' . self::PAGE_SLUG !== $hook || ! current_user_can( 'upload_files' ) ) {
 			return;
 		}
@@ -252,12 +657,18 @@ final class Native_Media_Library {
 		if ( $initial_attachment_id && ( 'attachment' !== get_post_type( $initial_attachment_id ) || ! current_user_can( 'edit_post', $initial_attachment_id ) ) ) {
 			$initial_attachment_id = 0;
 		}
-		$initial_action = 'upload' === $initial_action ? 'upload' : '';
+		$initial_action = in_array( $initial_action, array( 'upload', 'new_collection', 'manage_collections' ), true ) ? $initial_action : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This query value only selects an initial read-only collection view.
+		$initial_collection_id = isset( $_GET['uplink_mbe_collection'] ) ? absint( $_GET['uplink_mbe_collection'] ) : 0;
+		if ( $initial_collection_id && ! $this->etch->get_term( $initial_collection_id ) ) {
+			$initial_collection_id = 0;
+		}
 
 		wp_enqueue_media();
-		wp_enqueue_style( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.css', array(), UPLINK_MBE_ASSET_VERSION );
+		wp_enqueue_style( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.css', array(), UPLINK_MBE_ASSET_VERSION . '.1' );
 		wp_add_inline_style( 'uplink-mbe-native-media', $this->custom_color_css() );
 		wp_enqueue_script( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.js', array( 'media-editor' ), UPLINK_MBE_ASSET_VERSION, true );
+		$this->enqueue_attachment_compatibility_assets();
 
 		$taxonomy        = get_taxonomy( $this->etch->taxonomy() );
 		$settings        = Plugin::settings();
@@ -288,6 +699,7 @@ final class Native_Media_Library {
 				'paletteDefaults' => Plugin::appearance_defaults(),
 				'initialAttachmentId' => $initial_attachment_id,
 				'initialAction' => $initial_action,
+				'initialCollectionId' => $initial_collection_id,
 				'openGalleryGenerator' => $gallery_enabled && isset( $_GET['mbe_gallery_generator'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['mbe_gallery_generator'] ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This only opens a non-mutating interface panel.
 				'canManage'    => $taxonomy && current_user_can( $taxonomy->cap->manage_terms ),
 				'deletionSync' => ! empty( Plugin::settings()['sync_deletions'] ) && 'native' !== Plugin::settings()['provider'],
@@ -326,6 +738,7 @@ final class Native_Media_Library {
 					'deleteCollection'     => __( 'Delete collection', 'media-bridge-for-etch' ),
 					'collectionDeleted'    => __( 'Collection deleted. Media files were not removed.', 'media-bridge-for-etch' ),
 					'deleteMedia'          => __( 'Delete permanently', 'media-bridge-for-etch' ),
+					'editImage'            => __( 'Edit image', 'media-bridge-for-etch' ),
 					'deletedMedia'         => __( 'Media deleted permanently.', 'media-bridge-for-etch' ),
 					'deletedMediaPartial'  => __( 'Some selected media could not be deleted.', 'media-bridge-for-etch' ),
 					'deletedCollections'   => __( 'Collections deleted. Media files were not removed.', 'media-bridge-for-etch' ),
@@ -400,6 +813,34 @@ final class Native_Media_Library {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Let attachment-field providers load controls needed by their modal fields.
+	 */
+	private function enqueue_attachment_compatibility_assets(): void {
+		/**
+		 * Fires while the Media Bridge manager enqueues its attachment detail UI.
+		 * Providers that use attachment_fields_to_edit may enqueue field assets here.
+		 */
+		do_action( 'uplink_mbe_enqueue_attachment_compatibility_assets' );
+
+		// Meta Box exposes attachment fields through WordPress's compatibility API,
+		// but normally enqueues their controls only on the native attachment screen.
+		if ( ! function_exists( 'rwmb_get_registry' ) ) {
+			return;
+		}
+		$registry = rwmb_get_registry( 'meta_box' );
+		if ( ! is_object( $registry ) || ! method_exists( $registry, 'all' ) ) {
+			return;
+		}
+		foreach ( $registry->all() as $meta_box ) {
+			$config = is_object( $meta_box ) && isset( $meta_box->meta_box ) && is_array( $meta_box->meta_box ) ? $meta_box->meta_box : array();
+			$post_types = isset( $config['post_types'] ) && is_array( $config['post_types'] ) ? $config['post_types'] : array();
+			if ( in_array( 'attachment', $post_types, true ) && ! empty( $config['media_modal'] ) && method_exists( $meta_box, 'enqueue' ) ) {
+				$meta_box->enqueue();
+			}
+		}
 	}
 
 	public function render(): void {
@@ -630,6 +1071,9 @@ final class Native_Media_Library {
 									<textarea id="uplink-mbe-attachment-caption" rows="3"></textarea>
 									<label for="uplink-mbe-attachment-description"><?php esc_html_e( 'Description', 'media-bridge-for-etch' ); ?></label>
 									<textarea id="uplink-mbe-attachment-description" rows="4"></textarea>
+									<div class="uplink-mbe-attachment-compatibility" id="uplink-mbe-attachment-compatibility" hidden>
+										<form id="uplink-mbe-attachment-compatibility-form"></form>
+									</div>
 									<fieldset class="uplink-mbe-attachment-collection-assignment">
 										<legend><?php esc_html_e( 'Collections', 'media-bridge-for-etch' ); ?></legend>
 										<div id="uplink-mbe-attachment-collection-options"></div>
@@ -652,6 +1096,7 @@ final class Native_Media_Library {
 								<div class="uplink-mbe-attachment-metadata-panel uplink-mbe-optimization-details" id="uplink-mbe-attachment-optimization" role="tabpanel" aria-labelledby="uplink-mbe-attachment-optimization-tab" hidden><div class="uplink-mbe-optimization-groups" id="uplink-mbe-attachment-optimization-list"></div></div>
 							</div>
 							<div class="uplink-mbe-attachment-actions">
+								<a href="#" class="button" id="uplink-mbe-attachment-edit" hidden><span class="dashicons dashicons-wordpress-alt" aria-hidden="true"></span><span><?php esc_html_e( 'Edit image', 'media-bridge-for-etch' ); ?></span></a>
 								<button type="button" class="button button-primary" id="uplink-mbe-attachment-save-alt"><?php esc_html_e( 'Save changes', 'media-bridge-for-etch' ); ?></button>
 								<button type="button" class="button button-link-delete" id="uplink-mbe-attachment-delete"><?php esc_html_e( 'Delete permanently', 'media-bridge-for-etch' ); ?></button>
 							</div>
@@ -1361,7 +1806,7 @@ final class Native_Media_Library {
 			wp_send_json_error( array( 'message' => __( 'You are not allowed to edit this attachment, or it no longer exists.', 'media-bridge-for-etch' ) ), 403 );
 		}
 
-		wp_send_json_success( $this->attachment_data( $attachment_id ) );
+		wp_send_json_success( $this->attachment_data( $attachment_id, true ) );
 	}
 
 	/**
@@ -1610,7 +2055,7 @@ final class Native_Media_Library {
 		);
 	}
 
-	private function attachment_data( int $attachment_id ): array {
+	private function attachment_data( int $attachment_id, bool $include_compat = false ): array {
 		$url       = wp_get_attachment_url( $attachment_id );
 		$thumbnail = wp_get_attachment_image_url( $attachment_id, 'medium' );
 		$is_image  = wp_attachment_is_image( $attachment_id );
@@ -1628,8 +2073,14 @@ final class Native_Media_Library {
 		$width     = is_array( $metadata ) ? absint( $metadata['width'] ?? 0 ) : 0;
 		$height    = is_array( $metadata ) ? absint( $metadata['height'] ?? 0 ) : 0;
 		$attachment = get_post( $attachment_id );
+		$edit_url   = get_edit_post_link( $attachment_id, 'raw' );
+		$image_edit_url = '';
+		if ( $is_image && $edit_url ) {
+			$manager_return_url = admin_url( 'upload.php?page=' . self::PAGE_SLUG . '&uplink_mbe_attachment=' . $attachment_id );
+			$image_edit_url = add_query_arg( 'uplink_mbe_image_editor', '1', $edit_url ) . '&uplink_mbe_return=' . rawurlencode( $manager_return_url );
+		}
 
-		return array(
+		$data = array(
 			'id'          => $attachment_id,
 			'title'       => get_the_title( $attachment_id ) ?: $filename,
 			'filename'    => $filename,
@@ -1652,9 +2103,137 @@ final class Native_Media_Library {
 			'hasPreview'  => $has_preview,
 			'isImage'     => $is_image,
 			'collections' => is_wp_error( $terms ) ? array() : array_map( 'intval', $terms ),
-			'editUrl'     => (string) get_edit_post_link( $attachment_id, 'raw' ),
+			'editUrl'     => $edit_url,
+			'imageEditUrl' => $image_edit_url,
 			'canDelete'   => current_user_can( 'delete_post', $attachment_id ),
 		);
+
+		if ( $include_compat ) {
+			$data['compat'] = $this->attachment_compatibility_data( $attachment_id );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Return attachment fields registered through WordPress's compatibility API.
+	 *
+	 * Third-party plugins use attachment_fields_to_edit and
+	 * attachment_fields_to_save to extend native attachment details. Reusing the
+	 * generated form here keeps those plugins' field markup and save callbacks
+	 * intact. Etch Collections is omitted because the manager renders its own
+	 * hierarchical assignment control.
+	 *
+	 * @return array{html:string,nonce:string}
+	 */
+	private function attachment_compatibility_data( int $attachment_id ): array {
+		if ( ! current_user_can( 'edit_post', $attachment_id ) ) {
+			return array( 'html' => '', 'nonce' => '' );
+		}
+		if ( ! function_exists( 'get_compat_media_markup' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/media.php';
+		}
+
+		$exclude_etch = function ( array $fields ): array {
+			unset( $fields[ $this->etch->taxonomy() ], $fields['uplink_mbe_collections'] );
+			return $fields;
+		};
+		add_filter( 'attachment_fields_to_edit', $exclude_etch, PHP_INT_MAX );
+		$compat = get_compat_media_markup( $attachment_id, array( 'in_modal' => true ) );
+		remove_filter( 'attachment_fields_to_edit', $exclude_etch, PHP_INT_MAX );
+
+		return array(
+			'html'  => isset( $compat['item'] ) ? (string) $compat['item'] : '',
+			'nonce' => wp_create_nonce( 'update-post_' . $attachment_id ),
+		);
+	}
+
+	public function image_editor_body_class( string $classes ): string {
+		if ( ! $this->requested_image_editor_id() ) {
+			return $classes;
+		}
+
+		$appearance = Plugin::settings()['appearance'];
+		if ( ! in_array( $appearance, array( 'auto', 'light', 'dark' ), true ) ) {
+			$appearance = 'auto';
+		}
+		return $classes . ' uplink-mbe-image-editor-screen uplink-mbe-theme-' . $appearance;
+	}
+
+	public function image_editor_collection_meta_box( \WP_Post $attachment ): void {
+		$taxonomy = get_taxonomy( $this->etch->taxonomy() );
+		if ( ! $taxonomy || ! wp_attachment_is_image( $attachment->ID ) || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+			return;
+		}
+		$taxonomy->labels->all_items      = __( 'Collections', 'media-bridge-for-etch' );
+		$taxonomy->labels->search_items   = __( 'Search Collections', 'media-bridge-for-etch' );
+		$taxonomy->labels->parent_item    = __( 'Parent Collection', 'media-bridge-for-etch' );
+		$taxonomy->labels->parent_item_colon = __( 'Parent Collection:', 'media-bridge-for-etch' );
+		$taxonomy->labels->edit_item      = __( 'Edit Collection', 'media-bridge-for-etch' );
+		$taxonomy->labels->update_item    = __( 'Update Collection', 'media-bridge-for-etch' );
+		$taxonomy->labels->add_new_item   = __( 'Add New Collection', 'media-bridge-for-etch' );
+		$taxonomy->labels->new_item_name  = __( 'New Collection Name', 'media-bridge-for-etch' );
+
+		add_meta_box(
+			'uplink-mbe-etch-collections',
+			__( 'Etch Collections', 'media-bridge-for-etch' ),
+			array( $this, 'render_image_editor_collection_meta_box' ),
+			'attachment',
+			'side',
+			'default'
+		);
+	}
+
+	public function render_image_editor_collection_meta_box( \WP_Post $attachment ): void {
+		post_categories_meta_box(
+			$attachment,
+			array(
+				'args' => array(
+					'taxonomy' => $this->etch->taxonomy(),
+				),
+			)
+		);
+	}
+
+	public function image_editor_context_fields( \WP_Post $attachment ): void {
+		if ( $attachment->ID !== $this->requested_image_editor_id() ) {
+			return;
+		}
+
+		$fallback_return_url = admin_url( 'upload.php?page=' . self::PAGE_SLUG . '&uplink_mbe_attachment=' . $attachment->ID );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This value only preserves navigation after the standard attachment update.
+		$requested_return_url = isset( $_GET['uplink_mbe_return'] ) ? esc_url_raw( wp_unslash( $_GET['uplink_mbe_return'] ) ) : '';
+		$return_url = wp_validate_redirect( $requested_return_url, $fallback_return_url );
+		?>
+		<input type="hidden" name="uplink_mbe_image_editor" value="1">
+		<input type="hidden" name="uplink_mbe_return" value="<?php echo esc_attr( $return_url ); ?>">
+		<?php
+	}
+
+	public function preserve_image_editor_context( string $location, int $attachment_id ): string {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- WordPress verifies the attachment update before this redirect filter runs; these fields only preserve navigation state.
+		if ( empty( $_POST['uplink_mbe_image_editor'] ) || empty( $_POST['uplink_mbe_return'] ) || 'attachment' !== get_post_type( $attachment_id ) || ! current_user_can( 'edit_post', $attachment_id ) ) {
+			return $location;
+		}
+		$requested_return_url = esc_url_raw( wp_unslash( $_POST['uplink_mbe_return'] ) );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		$fallback_return_url = admin_url( 'upload.php?page=' . self::PAGE_SLUG . '&uplink_mbe_attachment=' . $attachment_id );
+		$return_url = wp_validate_redirect( $requested_return_url, $fallback_return_url );
+
+		return add_query_arg( 'uplink_mbe_image_editor', '1', $location ) . '&uplink_mbe_return=' . rawurlencode( $return_url );
+	}
+
+	private function requested_image_editor_id(): int {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- These values only request an editing screen for an attachment the user can already edit.
+		if ( empty( $_GET['uplink_mbe_image_editor'] ) || empty( $_GET['post'] ) ) {
+			return 0;
+		}
+		$attachment_id = absint( $_GET['post'] );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( ! $attachment_id || 'attachment' !== get_post_type( $attachment_id ) || ! wp_attachment_is_image( $attachment_id ) || ! current_user_can( 'edit_post', $attachment_id ) ) {
+			return 0;
+		}
+		return $attachment_id;
 	}
 
 	private function attachment_exif( int $attachment_id ): array {
@@ -2396,6 +2975,7 @@ final class Native_Media_Library {
 
 		$light = $declarations( 'light', 'mbe-', $native_map );
 		$dark  = $declarations( 'dark', 'mbe-', $native_map );
-		return '.uplink-mbe-native-wrap{' . $light . '}.uplink-mbe-native-wrap.uplink-mbe-theme-dark{' . $dark . '}@media(prefers-color-scheme:dark){.uplink-mbe-native-wrap.uplink-mbe-theme-auto{' . $dark . '}}';
+		$selector = ':is(.uplink-mbe-native-wrap,body.uplink-mbe-image-editor-screen)';
+		return $selector . '{' . $light . '}' . $selector . '.uplink-mbe-theme-dark{' . $dark . '}@media(prefers-color-scheme:dark){' . $selector . '.uplink-mbe-theme-auto{' . $dark . '}}';
 	}
 }

@@ -92,7 +92,7 @@ final class Plugin {
 		$commands = array();
 		$menu_routes = array();
 
-		if ( 'native' === $settings['provider'] && current_user_can( 'upload_files' ) ) {
+		if ( 'native' === $settings['provider'] && ! empty( $settings['default_media_screen'] ) && current_user_can( 'upload_files' ) ) {
 			$manager_label = trim( (string) ( $settings['manager_label'] ?? '' ) );
 			if ( '' === $manager_label ) {
 				$manager_label = __( 'Etch Collections', 'media-bridge-for-etch' );
@@ -106,19 +106,17 @@ final class Plugin {
 				'url'         => admin_url( 'upload.php?page=etch-collections' ),
 			);
 
-			if ( ! empty( $settings['default_media_screen'] ) ) {
-				$menu_routes = array(
-					'managerUrl' => admin_url( 'upload.php?page=etch-collections' ),
-					'uploadUrl'  => admin_url( 'upload.php?page=etch-collections&uplink_mbe_action=upload' ),
-				);
-				$commands[] = array(
-					'name'        => 'upload.php',
-					'label'       => __( 'Go to: Media', 'media-bridge-for-etch' ),
-					'searchLabel' => __( 'Media', 'media-bridge-for-etch' ),
-					'keywords'    => array( 'media' ),
-					'url'         => admin_url( 'upload.php?page=etch-collections' ),
-				);
-			}
+			$menu_routes = array(
+				'managerUrl' => admin_url( 'upload.php?page=etch-collections' ),
+				'uploadUrl'  => admin_url( 'upload.php?page=etch-collections&uplink_mbe_action=upload' ),
+			);
+			$commands[] = array(
+				'name'        => 'upload.php',
+				'label'       => __( 'Go to: Media', 'media-bridge-for-etch' ),
+				'searchLabel' => __( 'Media', 'media-bridge-for-etch' ),
+				'keywords'    => array( 'media' ),
+				'url'         => admin_url( 'upload.php?page=etch-collections' ),
+			);
 		}
 
 		if ( current_user_can( 'manage_options' ) ) {
@@ -194,6 +192,7 @@ final class Plugin {
 			'appearance'       => 'auto',
 			'manager_label'    => 'Etch Collections',
 			'default_media_screen' => 0,
+			'native_media_collections' => 1,
 			'collection_gallery' => 1,
 			'exif_dynamic_data' => 1,
 			'exif_gps'         => 0,

@@ -2849,11 +2849,15 @@ body.media_page_etch-collections #wpfooter {
 
 .uplink-mbe-attachment-actions {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 8px;
 	padding-top: 16px;
 	margin-top: 18px;
 	border-top: 1px solid var(--mbe-border);
+}
+
+.uplink-mbe-attachment-actions:has(#uplink-mbe-attachment-edit[hidden]) {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 @media (max-width: 460px) {
@@ -2880,6 +2884,14 @@ body.media_page_etch-collections #wpfooter {
 	border-color: var(--mbe-guide-border);
 	background: var(--mbe-guide);
 	color: var(--mbe-guide-text);
+}
+
+#uplink-mbe-attachment-edit .dashicons {
+	width: 18px;
+	height: 18px;
+	margin-right: 7px;
+	font-size: 18px;
+	line-height: 18px;
 }
 
 #uplink-mbe-attachment-edit:hover,
@@ -3530,6 +3542,66 @@ body.uplink-mbe-modal-open {
 	padding: 16px;
 	border: 1px solid var(--mbe-border);
 	border-radius: 6px;
+}
+
+.uplink-mbe-attachment-compatibility {
+	display: block;
+	min-width: 0;
+	margin: 0;
+}
+
+.uplink-mbe-attachment-compatibility[hidden] {
+	display: none;
+}
+
+.uplink-mbe-attachment-compatibility .compat-attachment-fields {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+}
+
+.uplink-mbe-attachment-compatibility .compat-attachment-fields tr + tr :is(th, td) {
+	padding-top: 12px;
+}
+
+.uplink-mbe-attachment-compatibility .compat-attachment-fields th,
+.uplink-mbe-attachment-compatibility .compat-attachment-fields td {
+	display: block;
+	width: 100%;
+	padding: 0;
+	text-align: start;
+}
+
+.uplink-mbe-attachment-compatibility .compat-attachment-fields input[type="text"],
+.uplink-mbe-attachment-compatibility .compat-attachment-fields textarea,
+.uplink-mbe-attachment-compatibility .compat-attachment-fields select {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: none;
+	border-color: var(--mbe-control-border);
+	background: var(--mbe-control);
+	color: var(--mbe-text);
+}
+
+.uplink-mbe-attachment-compatibility .compat-attachment-fields textarea {
+	min-block-size: 4.75rem;
+	line-height: 1.45;
+	resize: vertical;
+}
+
+.uplink-mbe-attachment-compatibility .compat-attachment-fields .label span,
+.uplink-mbe-attachment-compatibility .media-types-required-info {
+	color: var(--mbe-muted);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: .02em;
+	text-transform: uppercase;
+}
+
+.uplink-mbe-attachment-compatibility .help {
+	margin: 5px 0 0;
+	color: var(--mbe-muted);
+	font-size: 12px;
 }
 
 .uplink-mbe-attachment-collection-assignment legend {
