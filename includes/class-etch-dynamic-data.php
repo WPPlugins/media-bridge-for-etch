@@ -2,7 +2,7 @@
 namespace UplinkPress\MediaBridgeForEtch;
 
 final class Etch_Dynamic_Data {
-	private const GLOBAL_CACHE_PREFIX = 'uplink_mbe_etch_exif_';
+	private const GLOBAL_CACHE_PREFIX = 'uplink_mbe_etch_exif_v2_';
 	private static array $cache = array();
 
 	public function __construct() {
@@ -58,7 +58,7 @@ final class Etch_Dynamic_Data {
 				$images[ $attachment_id ] = array(
 					'id'      => $attachment_id,
 					'url'     => (string) wp_get_attachment_url( $attachment_id ),
-					'title'   => get_the_title( $attachment_id ),
+					'title'   => (string) get_post_field( 'post_title', $attachment_id, 'raw' ),
 					'alt'     => (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ),
 					'caption' => get_the_excerpt( $attachment_id ),
 					'exif'    => self::attachment_exif( $attachment_id ),

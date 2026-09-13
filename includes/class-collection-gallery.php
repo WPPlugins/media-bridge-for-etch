@@ -420,7 +420,7 @@ final class Collection_Gallery {
 				continue;
 			}
 
-			$attachment_title   = get_the_title( $attachment_id );
+			$attachment_title   = (string) get_post_field( 'post_title', $attachment_id, 'raw' );
 			$attachment_caption = (string) wp_get_attachment_caption( $attachment_id );
 			$title              = $attributes['showTitle'] ? $attachment_title : '';
 			$caption            = $attributes['showCaptions'] ? $attachment_caption : '';

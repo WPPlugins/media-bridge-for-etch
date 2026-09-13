@@ -2066,7 +2066,7 @@ final class Native_Media_Library {
 		$has_preview = (bool) $thumbnail;
 		$terms     = wp_get_object_terms( $attachment_id, $this->etch->taxonomy(), array( 'fields' => 'ids' ) );
 		$file      = get_attached_file( $attachment_id );
-		$filename  = $file ? wp_basename( $file ) : wp_basename( (string) $url );
+		$filename  = $file ? wp_basename( $file ) : rawurldecode( wp_basename( (string) $url ) );
 		$metadata  = wp_get_attachment_metadata( $attachment_id );
 		$url_path  = wp_parse_url( (string) $url, PHP_URL_PATH );
 		$extension = pathinfo( $filename, PATHINFO_EXTENSION );
@@ -2082,7 +2082,7 @@ final class Native_Media_Library {
 
 		$data = array(
 			'id'          => $attachment_id,
-			'title'       => get_the_title( $attachment_id ) ?: $filename,
+			'title'       => (string) get_post_field( 'post_title', $attachment_id, 'raw' ) ?: $filename,
 			'filename'    => $filename,
 			'alt'         => (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ),
 			'caption'     => $attachment instanceof \WP_Post ? (string) $attachment->post_excerpt : '',
