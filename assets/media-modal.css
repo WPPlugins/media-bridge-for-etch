@@ -180,6 +180,18 @@
 	top: 94px;
 }
 
+.media-modal.uplink-mbe-frame.uplink-mbe-metadata-only .media-frame-router {
+	display: none;
+}
+
+.media-modal.uplink-mbe-frame.uplink-mbe-metadata-only .media-frame-content {
+	top: 50px;
+}
+
+.media-modal.uplink-mbe-frame.uplink-mbe-metadata-only .uplink-mbe-modal-inspector-insert {
+	display: none !important;
+}
+
 .media-modal.uplink-mbe-frame .media-frame-toolbar,
 .media-modal.uplink-mbe-frame .media-toolbar {
 	border-top: 1px solid var(--mbe-modal-border);

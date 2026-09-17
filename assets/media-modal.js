@@ -59,6 +59,61 @@
 		return 0;
 	}
 
+	function normalizeAttachmentIdentity( attachment, fallbackId = 0 ) {
+		const id = Number( attachment?.get?.( 'id' ) || attachment?.id || fallbackId );
+		if ( id ) {
+			attachment.set( 'id', id );
+			attachment.id = id;
+			attachment.attributes.id = id;
+		}
+		return attachment;
+	}
+
+	function hydrateAttachment( attachment, fallbackId = 0 ) {
+		return new Promise( ( resolve, reject ) => {
+			attachment.fetch().done( () => {
+				// Some WordPress attachment responses populate Backbone's model ID
+				// without mirroring it into attributes. ACF and Meta Box render from
+				// attachment.attributes and require the ID in both places.
+				resolve( normalizeAttachmentIdentity( attachment, fallbackId ) );
+			} ).fail( reject );
+		} );
+	}
+
+	function selectionAttachment( attachment, id ) {
+		return normalizeAttachmentIdentity(
+			new wp.media.model.Attachment( {
+				...attachment.toJSON(),
+				id: Number( id ),
+			} ),
+			id
+		);
+	}
+
+	function openAttachmentDetails( attachmentId, mediaType = '' ) {
+		const attachment = wp.media.attachment( attachmentId );
+		const frame = wp.media( {
+			title: config.strings.attachmentDetails,
+			multiple: false,
+			library: mediaType ? { type: mediaType } : {},
+			attachment: attachmentId,
+		} );
+		const markMetadataOnly = () => frame.$el.closest( '.media-modal' ).addClass( 'uplink-mbe-metadata-only' );
+		const reveal = () => {
+			markMetadataOnly();
+			const view = frame.uplinkMbeCollectionsView;
+			if ( view ) view.revealExternalAttachment( attachmentId, true );
+		};
+		frame.on( 'open', function () {
+			this.state().get( 'selection' )?.reset( [ attachment ] );
+			window.requestAnimationFrame( reveal );
+		} );
+		frame.on( 'content:render:uplink-mbe-collections', function () {
+			window.requestAnimationFrame( reveal );
+		} );
+		frame.open();
+	}
+
 	function restoreCimoOptimization( frame ) {
 		const state = cimoBypassFrames.get( frame );
 		if ( ! state?.active ) {
@@ -483,6 +538,10 @@
 		initialize( options ) {
 			this.controller = options.controller;
 			this.selection = this.controller.state().get( 'selection' );
+			// ACF customizes the native attachment browser through its toolbar.
+			// The enhanced browser owns its filters, but exposing the same minimal
+			// interface lets ACF finish opening image and file field frames.
+			this.toolbar = { get: () => null };
 			this.filter = this.controller.uplinkMbeCollectionFilter || 'all';
 			this.collectionId = Number( this.controller.uplinkMbeCollectionId ) || 0;
 			// Instant Images refreshes the active WordPress media view through this
@@ -530,8 +589,20 @@
 
 			const library = this.controller.state().get( 'library' );
 			const type = library?.props?.get( 'type' );
-			this.requiredMediaType = 'featured-image' === this.controller.state()?.get( 'id' ) ? 'image' : '';
-			this.mediaType = this.requiredMediaType || ( 'string' === typeof type ? type : '' );
+			const acfFieldKey = this.controller.acf?.get?.( 'field' ) || '';
+			const acfFieldType = acfFieldKey
+				? $( '.acf-field[data-key]' ).filter( ( index, field ) => $( field ).data( 'key' ) === acfFieldKey ).first().data( 'type' )
+				: '';
+			const requestedType = type
+				|| this.controller.acf?.get?.( 'type' )
+				|| ( 'image' === acfFieldType ? 'image' : '' )
+				|| this.controller.options?.library?.type
+				|| '';
+			const libraryMediaType = 'string' === typeof requestedType ? requestedType.split( '/' )[ 0 ] : '';
+			this.requiredMediaType = 'featured-image' === this.controller.state()?.get( 'id' )
+				? 'image'
+				: ( [ 'image', 'audio', 'video', 'application' ].includes( libraryMediaType ) ? libraryMediaType : '' );
+			this.mediaType = this.requiredMediaType;
 			if ( this.selection ) {
 				this.listenTo( this.selection, 'add remove', this.updateSelected );
 				this.listenTo( this.selection, 'reset', this.handleExternalSelection );
@@ -742,7 +813,7 @@
 
 		remove() {
 			window.clearTimeout( this.searchTimer );
-			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-collections-active uplink-mbe-has-selection uplink-mbe-has-inspector' );
+			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-collections-active uplink-mbe-has-selection uplink-mbe-has-inspector uplink-mbe-metadata-only' );
 			return wp.media.View.prototype.remove.apply( this, arguments );
 		},
 
@@ -1251,13 +1322,14 @@
 			}
 		},
 
-		insertInspected( event ) {
+		async insertInspected( event ) {
 			event.preventDefault();
 			if ( ! this.inspectedId || ! this.selection ) return;
 
 			const attachment = wp.media.attachment( this.inspectedId );
-			const insert = () => {
-				this.selection.reset( [ attachment ] );
+			try {
+				const hydrated = await hydrateAttachment( attachment, this.inspectedId );
+				this.selection.reset( [ selectionAttachment( hydrated, this.inspectedId ) ] );
 				this.updateSelected();
 
 				const $insertButton = this.controller.$el
@@ -1272,14 +1344,8 @@
 				this.controller.close();
 				this.controller.state().trigger( 'select' );
 				this.controller.reset();
-			};
-
-			if ( attachment.get( 'url' ) ) {
-				insert();
-			} else {
-				attachment.fetch().done( insert ).fail( () => {
-					this.$inspectorNotice.text( config.strings.error ).addClass( 'is-error' );
-				} );
+			} catch ( error ) {
+				this.$inspectorNotice.text( config.strings.error ).addClass( 'is-error' );
 			}
 		},
 
@@ -1378,37 +1444,30 @@
 			}
 		},
 
-		toggleAttachment( event ) {
+		async toggleAttachment( event ) {
 			event.preventDefault();
 			event.stopPropagation();
 			const id = Number( event.currentTarget.dataset.id );
 			const attachment = wp.media.attachment( id );
-			const media = this.media.find( ( item ) => Number( item.id ) === id );
-			const update = () => {
-				if ( this.selection.get( id ) ) {
-					this.selection.remove( this.selection.get( id ) );
+			const selected = this.selection.get( id );
+			if ( selected ) {
+				this.selection.remove( selected );
+				this.updateSelected();
+				return;
+			}
+
+			try {
+				const hydrated = await hydrateAttachment( attachment, id );
+				const selectedAttachment = selectionAttachment( hydrated, id );
+				const multiple = this.controller.state()?.get( 'multiple' );
+				if ( false === multiple ) {
+					this.selection.reset( [ selectedAttachment ] );
 				} else {
-					this.selection.add( attachment );
+					this.selection.add( selectedAttachment );
 				}
 				this.updateSelected();
-			};
-			if ( media ) {
-				const mimeParts = String( media.mime || '' ).split( '/' );
-				attachment.set( {
-					id,
-					title: media.title || media.filename || '',
-					filename: media.filename || '',
-					url: media.url || '',
-					icon: media.thumbnail || '',
-					type: mimeParts[ 0 ] || '',
-					subtype: mimeParts.slice( 1 ).join( '/' ),
-					mime: media.mime || '',
-				} );
-				update();
-			} else if ( attachment.get( 'url' ) ) {
-				update();
-			} else {
-				attachment.fetch().done( update );
+			} catch ( error ) {
+				this.$grid.prepend( $( '<p class="uplink-mbe-modal-message is-error" />' ).text( config.strings.error ) );
 			}
 		},
 
@@ -1489,9 +1548,29 @@
 
 		selectPrototype.bindHandlers = function () {
 			originalBindHandlers.apply( this, arguments );
+			this.on( 'select', function () {
+				this.state().get( 'selection' )?.each( normalizeAttachmentIdentity );
+			}, this );
 			this.on( 'open', function () {
 				applyFrameTheme( this );
-				window.requestAnimationFrame( () => renderUploadWorkspace( this ) );
+				if ( this.acf?.get && this.acf?.set && ! this.uplinkMbeAcfSelectionPatched ) {
+					const acfSelect = this.acf.get( 'select' );
+					if ( 'function' === typeof acfSelect ) {
+						this.acf.set( 'select', function ( attachment, index ) {
+							return acfSelect.call( this, normalizeAttachmentIdentity( attachment ), index );
+						} );
+						this.uplinkMbeAcfSelectionPatched = true;
+					}
+				}
+				window.requestAnimationFrame( () => {
+					// ACF's edit mode hides the media router and turns the frame into a
+					// details-only panel. The enhanced manager uses this frame to replace
+					// media, so retain its complete upload and library navigation.
+					if ( config.defaultMediaScreen && 'edit' === this.acf?.get?.( 'mode' ) ) {
+						this.$el.closest( '.media-modal' ).removeClass( '-edit acf-expanded' );
+					}
+					renderUploadWorkspace( this );
+				} );
 			}, this );
 			this.on( 'content:render:upload', function () {
 				window.requestAnimationFrame( () => renderUploadWorkspace( this ) );
@@ -1538,4 +1617,21 @@
 
 		selectPrototype.uplinkMbeCollectionsPatched = true;
 	}
+
+	if ( config.defaultMediaScreen ) {
+		document.addEventListener( 'click', ( event ) => {
+			const editLink = event.target.closest?.( '.rwmb-edit-media' );
+			if ( ! editLink ) return;
+
+			const mediaItem = editLink.closest( '.rwmb-file, .rwmb-image-item' );
+			const editUrl = new URL( editLink.href, window.location.href );
+			const attachmentId = Number( mediaItem?.querySelector( '.rwmb-media-input' )?.value || editUrl.searchParams.get( 'post' ) );
+			if ( ! attachmentId ) return;
+
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			openAttachmentDetails( attachmentId, mediaItem.classList.contains( 'rwmb-image-item' ) ? 'image' : '' );
+		}, true );
+	}
+
 }( window.jQuery, window.wp ) );
