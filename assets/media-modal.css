@@ -655,6 +655,41 @@
 	background: var(--mbe-modal-surface);
 }
 
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-progress {
+	display: grid;
+	min-width: 180px;
+	margin-right: auto;
+	flex: 1;
+	gap: 7px;
+	color: var(--mbe-modal-muted);
+}
+
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-progress[hidden] {
+	display: none;
+}
+
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-progress-track {
+	display: block;
+	width: min(360px, 100%);
+	height: 7px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--mbe-modal-control);
+}
+
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-progress-value {
+	display: block;
+	width: 0;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--mbe-modal-accent);
+	transition: width .15s ease;
+}
+
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-workspace.is-uploading .uplink-mbe-upload-body {
+	opacity: .72;
+}
+
 .media-modal.uplink-mbe-frame .uplink-mbe-upload-keep {
 	display: flex;
 	align-items: center;
@@ -791,7 +826,12 @@
 	}
 
 	.media-modal.uplink-mbe-frame .uplink-mbe-upload-footer {
+		flex-wrap: wrap;
 		align-items: stretch;
+	}
+
+	.media-modal.uplink-mbe-frame .uplink-mbe-upload-progress {
+		flex-basis: 100%;
 	}
 
 	.media-modal.uplink-mbe-frame .uplink-mbe-upload-actions .button {

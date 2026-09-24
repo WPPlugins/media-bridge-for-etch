@@ -8,6 +8,26 @@
 	const cimoBypassFrames = new WeakMap();
 	const uploadWorkspaceFrames = new WeakMap();
 
+	function patchManagerUploadTransition() {
+		const libraryPrototype = wp.media.controller?.Library?.prototype;
+		if ( ! libraryPrototype || libraryPrototype.uplinkMbeManagerUploadPatched || 'function' !== typeof libraryPrototype.uploading ) {
+			return;
+		}
+		const originalUploading = libraryPrototype.uploading;
+		libraryPrototype.uploading = function ( attachment ) {
+			// WordPress normally replaces the Upload view with its native Browse
+			// view as soon as a file enters the queue. The manager upload flow owns
+			// this transition and closes into its attachment editor when complete.
+			if ( this.frame?.uplinkMbeManagerUpload && 'upload' === this.frame.content.mode() ) {
+				return;
+			}
+			return originalUploading.apply( this, arguments );
+		};
+		libraryPrototype.uplinkMbeManagerUploadPatched = true;
+	}
+
+	patchManagerUploadTransition();
+
 	function formatBytes( bytes ) {
 		const value = Number( bytes ) || 0;
 		if ( value < 1024 ) return `${ value } B`;
@@ -155,6 +175,8 @@
 		const state = {
 			files: [],
 			keepOriginals: false,
+			uploading: false,
+			uploadModels: new Map(),
 		};
 		uploadWorkspaceFrames.set( frame, state );
 
@@ -201,6 +223,12 @@
 		const $summary = $( '<p class="uplink-mbe-upload-summary" aria-live="polite" />' );
 		const $clear = $( '<button type="button" class="uplink-mbe-upload-clear" />' ).text( config.strings.clearFiles );
 		const $upload = $( '<button type="button" class="button button-primary uplink-mbe-upload-submit" disabled />' );
+		const $progressText = $( '<span class="uplink-mbe-upload-progress-text" />' );
+		const $progressBar = $( '<span class="uplink-mbe-upload-progress-value" />' );
+		const $progress = $( '<div class="uplink-mbe-upload-progress" role="status" aria-live="polite" hidden />' ).append(
+			$progressText,
+			$( '<span class="uplink-mbe-upload-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" />' ).append( $progressBar )
+		);
 		const $keep = $( '<input type="checkbox" />' );
 		const $helpButton = $( '<button type="button" class="uplink-mbe-upload-help" aria-expanded="false" />' )
 			.text( 'i' )
@@ -245,6 +273,7 @@
 				$list
 			),
 			$( '<footer class="uplink-mbe-upload-footer" />' ).append(
+				$progress,
 				$( '<div class="uplink-mbe-upload-actions" />' ).append(
 					$( '<button type="button" class="button uplink-mbe-upload-cancel" />' ).text( config.strings.cancelUpload ),
 					$upload
@@ -389,14 +418,50 @@
 			renderFiles();
 		} );
 		$workspace.find( '.uplink-mbe-upload-cancel' ).on( 'click', () => frame.close() );
+
+		function updateUploadProgress() {
+			const total = Number( frame.uplinkMbeStagedUploadCount ) || state.uploadModels.size;
+			let complete = 0;
+			let progress = 0;
+			state.uploadModels.forEach( ( item ) => {
+				const uploading = Boolean( item.attachment.get( 'uploading' ) );
+				const hasId = Boolean( item.attachment.get( 'id' ) || item.attachment.id );
+				if ( ! uploading && hasId ) complete += 1;
+				progress += uploading ? Number( item.attachment.get( 'percent' ) ) || 0 : ( hasId ? 100 : 0 );
+			} );
+			const percent = total ? Math.min( 100, Math.round( progress / total ) ) : 0;
+			$progress.prop( 'hidden', false );
+			$progressText.text( formatString( config.strings.uploadingFiles, [ Math.min( complete, total ), total ] ) );
+			$progress.find( '[role="progressbar"]' ).attr( 'aria-valuenow', percent );
+			$progressBar.css( 'width', `${ percent }%` );
+		}
+
+		frame.uplinkMbeTrackUpload = ( attachment ) => {
+			if ( ! state.uploading || state.uploadModels.has( attachment.cid ) ) return;
+			const update = () => updateUploadProgress();
+			state.uploadModels.set( attachment.cid, { attachment, update } );
+			attachment.on( 'change:percent change:uploading change:id', update );
+			updateUploadProgress();
+		};
+
+		frame.once( 'close', () => {
+			state.uploadModels.forEach( ( item ) => item.attachment.off( null, item.update ) );
+			delete frame.uplinkMbeTrackUpload;
+		} );
+
 		$upload.on( 'click', function () {
 			const files = state.files.filter( ( file ) => Number( file.size ) <= Number( config.maxUploadBytes ) );
 			const uploader = frame.uploader?.uploader?.uploader;
 			if ( ! files.length || ! uploader?.addFile ) return;
+			state.uploading = true;
 			frame.uplinkMbeUploadDestinationId = Number( $destination.val() ) || 0;
 			frame.uplinkMbeStagedUploadCount = files.length;
 			frame.uplinkMbeCompletedUploadIds = [];
-			$upload.prop( 'disabled', true );
+			$workspace.attr( 'aria-busy', 'true' ).addClass( 'is-uploading' );
+			$workspace.find( 'input, select, button' ).prop( 'disabled', true );
+			$upload.text( config.strings.uploading );
+			$progress.prop( 'hidden', false );
+			$progressText.text( formatString( config.strings.uploadingFiles, [ 0, files.length ] ) );
 			uploader.addFile( files );
 		} );
 
@@ -1548,6 +1613,7 @@
 
 		selectPrototype.bindHandlers = function () {
 			originalBindHandlers.apply( this, arguments );
+			patchManagerUploadTransition();
 			this.on( 'select', function () {
 				this.state().get( 'selection' )?.each( normalizeAttachmentIdentity );
 			}, this );
@@ -1579,6 +1645,7 @@
 				restoreCimoOptimization( this );
 			}, this );
 			this.listenTo( wp.Uploader.queue, 'add', function ( attachment ) {
+				this.uplinkMbeTrackUpload?.( attachment );
 				watchUpload( this, attachment );
 			} );
 			this.on( 'content:render:uplink-mbe-collections', function () {

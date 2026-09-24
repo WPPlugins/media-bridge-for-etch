@@ -195,6 +195,9 @@ final class Native_Media_Library {
 					'filesOverLimit' => __( '%d over limit', 'media-bridge-for-etch' ),
 					/* translators: %d is the number of files ready to upload. */
 					'uploadFiles' => __( 'Upload %d', 'media-bridge-for-etch' ),
+					'uploading' => __( 'Uploading…', 'media-bridge-for-etch' ),
+					/* translators: 1: number of completed uploads, 2: total number of uploads. */
+					'uploadingFiles' => __( '%1$d of %2$d uploaded', 'media-bridge-for-etch' ),
 				),
 			)
 		);
