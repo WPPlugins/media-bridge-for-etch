@@ -597,7 +597,8 @@
 	background: var(--mbe-modal-control);
 }
 
-.media-modal.uplink-mbe-frame .uplink-mbe-upload-file.is-invalid {
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-file.is-invalid,
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-file.is-error {
 	border-color: var(--mbe-modal-danger, #d63638);
 }
 
@@ -632,7 +633,9 @@
 }
 
 .media-modal.uplink-mbe-frame .uplink-mbe-upload-file.is-invalid .uplink-mbe-upload-file-details span,
-.media-modal.uplink-mbe-frame .uplink-mbe-upload-file.is-invalid .uplink-mbe-upload-remove {
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-file.is-invalid .uplink-mbe-upload-remove,
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-file.is-error .uplink-mbe-upload-file-details span,
+.media-modal.uplink-mbe-frame .uplink-mbe-upload-file.is-error .uplink-mbe-upload-remove {
 	color: var(--mbe-modal-danger, #d63638);
 }
 

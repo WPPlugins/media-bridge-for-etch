@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.2.4
+Stable tag: 2.2.5
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -34,7 +34,7 @@ Native features include collection creation, rename, movement and deletion; Etch
 
 == Media Health and EXIF ==
 
-The Health workspace scans attachments for broken or empty files, missing image alt text, missing generated image sizes, oversized files, and obsolete BMP or TIFF formats. It also provides dedicated Decorative and Healthy views. Rescan after changing files outside WordPress; normal Media Bridge edits and attachment changes invalidate the cached scan automatically.
+The Health workspace scans attachments for broken or empty files, missing image alt text, missing generated image sizes, oversized files, suspected duplicates, and obsolete BMP or TIFF formats. It also provides dedicated Decorative and Healthy views. Suspected duplicates have byte-for-byte matching file contents, but distinct attachment records may be intentional. Rescan after changing files outside WordPress; normal Media Bridge edits and attachment changes invalidate the cached scan automatically.
 
 The display popover can reveal camera, lens, aperture, focal length, ISO, exposure, capture date, credit, and copyright metadata in the attachment editor when WordPress extracted those values from the file.
 
@@ -169,6 +169,10 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 
 == Upgrade Notice ==
 
+= 2.2.5 =
+
+Adds suspected duplicate detection and visible filenames to Media Health.
+
 = 2.2.4 =
 
 Keeps the Enhanced Manager upload screen visible throughout uploads and adds progress feedback.
@@ -246,6 +250,12 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.2.5 =
+
+* Adds a Suspected duplicates view to Media Health for byte-identical attachments, with filenames shown directly on health cards and available in full on hover.
+* Expands media search to match WordPress attachment fields and filenames, including filename wildcard searches such as `*-1.png`.
+* Reports failed uploads in the Enhanced Manager and lets the remaining upload queue continue instead of leaving the media dialog stalled.
 
 = 2.2.4 =
 

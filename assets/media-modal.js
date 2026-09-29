@@ -177,6 +177,12 @@
 			keepOriginals: false,
 			uploading: false,
 			uploadModels: new Map(),
+			batchFiles: [],
+			successfulIds: new Set(),
+			failures: new Map(),
+			fileErrors: new Map(),
+			batchSummary: '',
+			batchFinished: false,
 		};
 		uploadWorkspaceFrames.set( frame, state );
 
@@ -281,6 +287,10 @@
 			)
 		);
 
+		function fileKey( file ) {
+			return `${ file?.name || '' }\u0000${ Number( file?.size ) || 0 }`;
+		}
+
 		function renderFiles() {
 			$list.empty();
 			let readyCount = 0;
@@ -288,31 +298,36 @@
 			let invalidCount = 0;
 			state.files.forEach( ( file, index ) => {
 				const invalid = Number( file.size ) > Number( config.maxUploadBytes );
+				const uploadError = state.fileErrors.get( fileKey( file ) ) || '';
 				if ( invalid ) invalidCount += 1;
 				else {
 					readyCount += 1;
 					readyBytes += Number( file.size ) || 0;
 				}
-				const status = invalid ? config.strings.fileOverLimit : ( state.keepOriginals ? config.strings.fileKeptOriginal : ( cimoAvailable ? config.strings.fileWillOptimize : config.strings.fileReady ) );
-				const $item = $( '<div class="uplink-mbe-upload-file" role="listitem" />' ).toggleClass( 'is-invalid', invalid ).append(
+				const status = invalid ? config.strings.fileOverLimit : ( uploadError || ( state.keepOriginals ? config.strings.fileKeptOriginal : ( cimoAvailable ? config.strings.fileWillOptimize : config.strings.fileReady ) ) );
+				const $item = $( '<div class="uplink-mbe-upload-file" role="listitem" />' ).toggleClass( 'is-invalid', invalid ).toggleClass( 'is-error', Boolean( uploadError ) ).append(
 					$( '<span class="uplink-mbe-upload-file-icon" />' ).html( fileIcon ),
 					$( '<span class="uplink-mbe-upload-file-details" />' ).append( $( '<strong />' ).text( file.name ), $( '<span />' ).text( `${ formatBytes( file.size ) } · ${ status }` ) ),
 					$( '<button type="button" class="uplink-mbe-upload-remove" />' ).attr( 'aria-label', formatString( config.strings.removeFile, [ file.name ] ) ).html( removeIcon )
 				);
 				$item.find( '.uplink-mbe-upload-remove' ).on( 'click', () => {
+					state.fileErrors.delete( fileKey( file ) );
 					state.files.splice( index, 1 );
+					state.batchSummary = '';
 					renderFiles();
 				} );
 				$list.append( $item );
 			} );
 
-			if ( state.files.length ) {
+			if ( state.batchSummary ) {
+				$summary.text( state.batchSummary );
+			} else if ( state.files.length ) {
 				$summary.text( formatString( config.strings.filesReady, [ readyCount, formatBytes( readyBytes ) ] ) + ( invalidCount ? ` · ${ formatString( config.strings.filesOverLimit, [ invalidCount ] ) }` : '' ) );
 			} else {
 				$summary.text( '' );
 			}
 			$clear.prop( 'hidden', ! state.files.length );
-			$upload.prop( 'disabled', ! readyCount ).text( formatString( config.strings.uploadFiles, [ readyCount ] ) );
+			$upload.prop( 'disabled', ! readyCount ).text( formatString( state.fileErrors.size ? config.strings.retryFiles : config.strings.uploadFiles, [ readyCount ] ) );
 			$keep.prop( 'disabled', Boolean( state.files.length ) );
 			$workspace.toggleClass( 'has-files', Boolean( state.files.length ) );
 		}
@@ -415,19 +430,21 @@
 		} );
 		$clear.on( 'click', () => {
 			state.files = [];
+			state.fileErrors.clear();
+			state.batchSummary = '';
 			renderFiles();
 		} );
 		$workspace.find( '.uplink-mbe-upload-cancel' ).on( 'click', () => frame.close() );
 
 		function updateUploadProgress() {
 			const total = Number( frame.uplinkMbeStagedUploadCount ) || state.uploadModels.size;
-			let complete = 0;
-			let progress = 0;
+			const complete = state.successfulIds.size + state.failures.size;
+			let progress = complete * 100;
 			state.uploadModels.forEach( ( item ) => {
 				const uploading = Boolean( item.attachment.get( 'uploading' ) );
-				const hasId = Boolean( item.attachment.get( 'id' ) || item.attachment.id );
-				if ( ! uploading && hasId ) complete += 1;
-				progress += uploading ? Number( item.attachment.get( 'percent' ) ) || 0 : ( hasId ? 100 : 0 );
+				if ( uploading && ! state.failures.has( item.fileKey ) ) {
+					progress += Number( item.attachment.get( 'percent' ) ) || 0;
+				}
 			} );
 			const percent = total ? Math.min( 100, Math.round( progress / total ) ) : 0;
 			$progress.prop( 'hidden', false );
@@ -436,17 +453,73 @@
 			$progressBar.css( 'width', `${ percent }%` );
 		}
 
+		function restoreUploadControls() {
+			state.uploading = false;
+			$workspace.removeAttr( 'aria-busy' ).removeClass( 'is-uploading' );
+			$workspace.find( 'input, select, button' ).prop( 'disabled', false );
+			renderFiles();
+		}
+
+		async function finishUploadBatch() {
+			const total = Number( frame.uplinkMbeStagedUploadCount ) || state.batchFiles.length;
+			const settled = state.successfulIds.size + state.failures.size;
+			if ( state.batchFinished || ! total || settled < total ) return;
+
+			state.batchFinished = true;
+			updateUploadProgress();
+			if ( ! state.failures.size && 'function' === typeof frame.uplinkMbeFinishSuccessfulUploadBatch ) {
+				await frame.uplinkMbeFinishSuccessfulUploadBatch( Array.from( state.successfulIds ) );
+				return;
+			}
+
+			const failedKeys = new Set( state.failures.keys() );
+			state.files = state.files.filter( ( file ) => Number( file.size ) > Number( config.maxUploadBytes ) || failedKeys.has( fileKey( file ) ) );
+			state.batchSummary = state.failures.size
+				? formatString( config.strings.uploadResult, [ state.successfulIds.size, state.failures.size ] )
+				: formatString( config.strings.uploadComplete, [ state.successfulIds.size ] );
+			$progressText.text( state.batchSummary );
+			if ( state.successfulIds.size ) frame.uplinkMbeRefreshUploadResults?.();
+			restoreUploadControls();
+		}
+
+		const recordUploadSuccess = async ( id ) => {
+			if ( ! state.uploading ) return false;
+			state.successfulIds.add( Number( id ) );
+			updateUploadProgress();
+			await finishUploadBatch();
+			return true;
+		};
+		frame.uplinkMbeRecordUploadSuccess = recordUploadSuccess;
+
+		const handleUploadError = ( errorModel ) => {
+			if ( ! state.uploading ) return;
+			const uploadFile = errorModel?.get?.( 'file' ) || errorModel?.file;
+			const key = fileKey( uploadFile );
+			const queuedFile = state.batchFiles.find( ( file ) => fileKey( file ) === key );
+			if ( ! queuedFile || state.failures.has( key ) ) return;
+
+			const message = errorModel?.get?.( 'message' ) || errorModel?.message || config.strings.uploadFailed;
+			state.failures.set( key, { file: queuedFile, message } );
+			state.fileErrors.set( key, message );
+			updateUploadProgress();
+			finishUploadBatch().catch( () => restoreUploadControls() );
+		};
+		wp.Uploader?.errors?.on?.( 'add', handleUploadError );
+
 		frame.uplinkMbeTrackUpload = ( attachment ) => {
 			if ( ! state.uploading || state.uploadModels.has( attachment.cid ) ) return;
 			const update = () => updateUploadProgress();
-			state.uploadModels.set( attachment.cid, { attachment, update } );
+			const attachmentFile = attachment.get( 'file' );
+			state.uploadModels.set( attachment.cid, { attachment, update, fileKey: fileKey( attachmentFile || { name: attachment.get( 'filename' ), size: attachment.get( 'size' ) } ) } );
 			attachment.on( 'change:percent change:uploading change:id', update );
 			updateUploadProgress();
 		};
 
 		frame.once( 'close', () => {
 			state.uploadModels.forEach( ( item ) => item.attachment.off( null, item.update ) );
+			wp.Uploader?.errors?.off?.( 'add', handleUploadError );
 			delete frame.uplinkMbeTrackUpload;
+			if ( frame.uplinkMbeRecordUploadSuccess === recordUploadSuccess ) delete frame.uplinkMbeRecordUploadSuccess;
 		} );
 
 		$upload.on( 'click', function () {
@@ -454,6 +527,14 @@
 			const uploader = frame.uploader?.uploader?.uploader;
 			if ( ! files.length || ! uploader?.addFile ) return;
 			state.uploading = true;
+			state.batchFiles = files.slice();
+			state.successfulIds.clear();
+			state.failures.clear();
+			state.fileErrors.clear();
+			state.batchSummary = '';
+			state.batchFinished = false;
+			state.uploadModels.forEach( ( item ) => item.attachment.off( null, item.update ) );
+			state.uploadModels.clear();
 			frame.uplinkMbeUploadDestinationId = Number( $destination.val() ) || 0;
 			frame.uplinkMbeStagedUploadCount = files.length;
 			frame.uplinkMbeCompletedUploadIds = [];
@@ -740,7 +821,10 @@
 			const form = $( '<form class="uplink-mbe-modal-search" role="search" />' );
 			form.append(
 				$( '<label class="screen-reader-text" for="uplink-mbe-modal-search-input" />' ).text( config.strings.searchLabel ),
-				$( '<input id="uplink-mbe-modal-search-input" type="search" />' ).attr( 'placeholder', config.strings.searchPlaceholder ),
+				$( '<input id="uplink-mbe-modal-search-input" type="search" />' ).attr( {
+					placeholder: config.strings.searchPlaceholder,
+					title: config.strings.searchWildcardHelp,
+				} ),
 				$( '<button type="submit" class="button uplink-mbe-modal-search-button" />' )
 					.attr( { 'aria-label': config.strings.search, title: config.strings.search } )
 					.html( '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>' )

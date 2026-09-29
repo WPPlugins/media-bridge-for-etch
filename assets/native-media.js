@@ -1298,6 +1298,7 @@
 			[ 'missing_alt', config.strings.missingAlt, config.strings.missingAltDescription ],
 			[ 'missing_sizes', config.strings.missingSizes, config.strings.missingSizesDescription ],
 			[ 'oversized', config.strings.oversized, config.strings.oversizedDescription ],
+			[ 'suspected_duplicates', config.strings.suspectedDuplicates, config.strings.suspectedDuplicatesDescription ],
 			[ 'obsolete_format', config.strings.obsoleteFormat, config.strings.obsoleteFormatDescription ],
 			[ 'decorative', config.strings.decorative, config.strings.decorativeDescription ],
 			[ 'healthy', config.strings.healthy, config.strings.healthyDescription ],
@@ -1341,10 +1342,17 @@
 	}
 
 	async function setWorkspaceMode( mode ) {
-		state.mode = 'health' === mode ? 'health' : 'library';
+		const nextMode = 'health' === mode ? 'health' : 'library';
+		const modeChanged = state.mode !== nextMode;
+		state.mode = nextMode;
 		const healthMode = 'health' === state.mode;
 		state.filter = 'all';
 		state.collection = 0;
+		if ( modeChanged && state.search ) {
+			state.search = '';
+			elements.searchInput.value = '';
+			elements.searchStatus.textContent = '';
+		}
 		elements.libraryTab.setAttribute( 'aria-selected', String( ! healthMode ) );
 		elements.healthTab.setAttribute( 'aria-selected', String( healthMode ) );
 		elements.libraryNavigation.hidden = healthMode;
@@ -1578,9 +1586,14 @@
 			card.setAttribute( 'aria-labelledby', title.id );
 			title.addEventListener( 'click', ( event ) => activateMedia( event, media, mediaIndex, title ) );
 			details.append( title );
+			if ( 'health' === state.mode && media.filename ) {
+				const filename = createElement( 'div', 'uplink-mbe-media-filename', media.filename );
+				filename.title = media.filename;
+				details.append( filename );
+			}
 			const metadata = createElement( 'div', 'uplink-mbe-media-card-meta' );
 			const metadataValues = {
-				filename: media.filename,
+				filename: 'health' === state.mode ? '' : media.filename,
 				author: media.author,
 				date: media.date,
 				mime: media.mime,
@@ -2754,6 +2767,17 @@
 		let createdAttachmentChain = Promise.resolve();
 		frame.uplinkMbeManagerUpload = true;
 		frame.uplinkMbeUploadDestinationId = 'collection' === state.filter ? Number( state.collection ) || 0 : 0;
+		frame.uplinkMbeFinishSuccessfulUploadBatch = async ( ids ) => {
+			const completedIds = ( ids || frame.uplinkMbeCompletedUploadIds || [] ).map( Number ).filter( Boolean );
+			if ( ! completedIds.length || 'closed' === frame.uplinkMbeManagerUploadState ) return;
+
+			frame.uplinkMbeManagerUploadState = 'closed';
+			frame.close();
+			await loadState();
+			const attachment = await request( 'uplink_mbe_get_attachment', { attachment_id: completedIds[ 0 ] } );
+			openAttachmentModal( attachment, elements.upload );
+		};
+		frame.uplinkMbeRefreshUploadResults = () => loadState();
 		frame.uplinkMbeHandleCreatedAttachment = ( id ) => {
 			createdAttachmentChain = createdAttachmentChain.then( async () => {
 				const attachmentId = Number( id );
@@ -2761,25 +2785,25 @@
 				const destinationId = Number( frame.uplinkMbeUploadDestinationId ) || 0;
 
 				if ( destinationId ) {
-					await request( 'uplink_mbe_assign_media', {
-						media_ids: JSON.stringify( [ attachmentId ] ),
-						collection: destinationId,
-						mode: 'add',
-					} );
+					try {
+						await request( 'uplink_mbe_assign_media', {
+							media_ids: JSON.stringify( [ attachmentId ] ),
+							collection: destinationId,
+							mode: 'add',
+						} );
+					} catch ( error ) {
+						showNotice( error.message, 'error' );
+					}
 				}
 				frame.uplinkMbeCompletedUploadIds = frame.uplinkMbeCompletedUploadIds || [];
-				frame.uplinkMbeCompletedUploadIds.push( attachmentId );
+				if ( ! frame.uplinkMbeCompletedUploadIds.includes( attachmentId ) ) frame.uplinkMbeCompletedUploadIds.push( attachmentId );
+				if ( 'function' === typeof frame.uplinkMbeRecordUploadSuccess && await frame.uplinkMbeRecordUploadSuccess( attachmentId ) ) return;
+
+				// Imports from another media tab do not pass through the staged upload
+				// workspace. Keep their existing one-file completion behavior.
 				const expectedUploads = Number( frame.uplinkMbeStagedUploadCount ) || 1;
 				if ( frame.uplinkMbeCompletedUploadIds.length < expectedUploads ) return;
-
-				if ( 'closed' !== frame.uplinkMbeManagerUploadState ) {
-					frame.uplinkMbeManagerUploadState = 'closed';
-					frame.close();
-				}
-
-				await loadState();
-				const attachment = await request( 'uplink_mbe_get_attachment', { attachment_id: frame.uplinkMbeCompletedUploadIds[ 0 ] || attachmentId } );
-				openAttachmentModal( attachment, elements.upload );
+				await frame.uplinkMbeFinishSuccessfulUploadBatch( frame.uplinkMbeCompletedUploadIds );
 			} ).catch( ( error ) => showNotice( error.message, 'error' ) );
 			return createdAttachmentChain;
 		};
