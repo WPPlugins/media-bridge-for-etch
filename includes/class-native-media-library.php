@@ -113,6 +113,8 @@ final class Native_Media_Library {
 					'editImage'      => __( 'Edit image', 'media-bridge-for-etch' ),
 					'saveChanges'    => __( 'Save changes', 'media-bridge-for-etch' ),
 					'insertMedia'    => __( 'Insert', 'media-bridge-for-etch' ),
+					'savingChanges'  => __( 'Saving changes…', 'media-bridge-for-etch' ),
+					'inserting'      => __( 'Inserting…', 'media-bridge-for-etch' ),
 					'replaceFeaturedImage' => __( 'Replace featured image', 'media-bridge-for-etch' ),
 					'saved'          => __( 'Attachment saved.', 'media-bridge-for-etch' ),
 					'empty'          => __( 'No media found in this collection.', 'media-bridge-for-etch' ),

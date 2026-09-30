@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.2.5
+Stable tag: 2.2.6
 License: GPLv2 or later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -169,6 +169,10 @@ Deactivating or deleting Media Bridge stops Collection Gallery blocks, gallery s
 
 == Upgrade Notice ==
 
+= 2.2.6 =
+
+Saves attachment metadata edits made in the Enhanced Manager inserter before inserting or leaving the attachment.
+
 = 2.2.5 =
 
 Adds suspected duplicate detection and visible filenames to Media Health.
@@ -250,6 +254,10 @@ Adds opt-in cleanup on deactivation or deletion, parent collection count display
 Adds a responsive, pinnable media-library drawer and clearer attachment information. Etch must remain installed and active.
 
 == Changelog ==
+
+= 2.2.6 =
+
+* Saves title, alt text, decorative state, caption, and description changes made in the Enhanced Manager inserter automatically and before insertion or attachment navigation.
 
 = 2.2.5 =
 

@@ -668,6 +668,8 @@
 			'click .uplink-mbe-modal-inspector-insert': 'insertInspected',
 			'click .uplink-mbe-modal-inspector-tab': 'switchInspectorTab',
 			'keydown .uplink-mbe-modal-inspector-tab': 'navigateInspectorTabs',
+			'input .uplink-mbe-modal-inspector-title, .uplink-mbe-modal-inspector-alt, .uplink-mbe-modal-inspector-caption, .uplink-mbe-modal-inspector-description': 'scheduleInspectorSave',
+			'change .uplink-mbe-modal-inspector-title, .uplink-mbe-modal-inspector-alt, .uplink-mbe-modal-inspector-caption, .uplink-mbe-modal-inspector-description': 'saveInspectorChange',
 			'change .uplink-mbe-modal-inspector-decorative': 'toggleDecorative',
 			'submit .uplink-mbe-modal-search': 'searchMedia',
 			'input #uplink-mbe-modal-search-input': 'scheduleSearch',
@@ -722,6 +724,10 @@
 			this.requestId = 0;
 			this.inspectedId = 0;
 			this.inspectorTab = 'details';
+			this.inspectorDirty = false;
+			this.inspectorSaveTimer = null;
+			this.inspectorSaveChain = Promise.resolve( true );
+			this.inspectorSavesPending = 0;
 			this.pendingSelectionId = 0;
 			this.view = 'grid';
 			try {
@@ -962,6 +968,8 @@
 
 		remove() {
 			window.clearTimeout( this.searchTimer );
+			window.clearTimeout( this.inspectorSaveTimer );
+			if ( this.inspectorDirty ) this.persistInspectorChanges();
 			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-collections-active uplink-mbe-has-selection uplink-mbe-has-inspector uplink-mbe-metadata-only' );
 			return wp.media.View.prototype.remove.apply( this, arguments );
 		},
@@ -1321,15 +1329,18 @@
 			} );
 		},
 
-		inspectAttachment( event ) {
+		async inspectAttachment( event ) {
 			event.preventDefault();
 			event.stopPropagation();
+			if ( ! await this.persistInspectorChanges() ) return;
 			this.showInspector( Number( event.currentTarget.dataset.id ) );
 		},
 
 		showInspector( id ) {
 			const media = this.media.find( ( item ) => Number( item.id ) === Number( id ) );
 			if ( ! media ) return;
+			window.clearTimeout( this.inspectorSaveTimer );
+			this.inspectorDirty = false;
 			const opening = ! this.inspectedId;
 			this.inspectedId = Number( id );
 			const index = this.media.indexOf( media );
@@ -1389,7 +1400,7 @@
 			this.$inspectorExifList.empty();
 			exif.forEach( ( item ) => this.$inspectorExifList.append( row( item.label, item.value ) ) );
 			this.$inspectorExifTab.prop( 'hidden', ! exif.length );
-			this.$inspectorNotice.text( '' ).removeClass( 'is-error' );
+			this.$inspectorNotice.text( '' ).removeClass( 'is-error is-saving is-saved' );
 			this.$inspectorInsert.text( this.actionLabel() );
 			this.$inspectorHeader.find( '.uplink-mbe-modal-inspector-position' ).text( `${ index + 1 } of ${ this.media.length }` );
 			this.$inspectorHeader.find( '.uplink-mbe-modal-inspector-previous' ).prop( 'disabled', index <= 0 );
@@ -1397,7 +1408,8 @@
 			this.setInspectorTab( opening ? 'details' : this.inspectorTab );
 		},
 
-		closeInspector() {
+		async closeInspector() {
+			if ( ! await this.persistInspectorChanges() ) return;
 			this.inspectedId = 0;
 			this.$inspector.attr( 'hidden', 'hidden' );
 			this.$content.removeClass( 'has-inspector' );
@@ -1405,41 +1417,106 @@
 			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-has-inspector' );
 		},
 
-		previousInspectorItem() {
+		async previousInspectorItem() {
 			const index = this.media.findIndex( ( item ) => Number( item.id ) === this.inspectedId );
+			if ( ! await this.persistInspectorChanges() ) return;
 			if ( index > 0 ) this.showInspector( this.media[ index - 1 ].id );
 		},
 
-		nextInspectorItem() {
+		async nextInspectorItem() {
 			const index = this.media.findIndex( ( item ) => Number( item.id ) === this.inspectedId );
+			if ( ! await this.persistInspectorChanges() ) return;
 			if ( index >= 0 && index < this.media.length - 1 ) this.showInspector( this.media[ index + 1 ].id );
 		},
 
 		toggleDecorative() {
 			this.$inspectorAlt.prop( 'disabled', this.$inspectorDecorative.prop( 'checked' ) );
 			if ( this.$inspectorDecorative.prop( 'checked' ) ) this.$inspectorAlt.val( '' );
+			this.saveInspectorChange();
 		},
 
-		async saveInspector() {
+		inspectorValues() {
+			return {
+				attachment_id: this.inspectedId,
+				title: this.$inspectorTitle.val(),
+				alt_text: this.$inspectorAlt.val(),
+				decorative: this.$inspectorDecorative.prop( 'checked' ) ? '1' : '0',
+				caption: this.$inspectorCaption.val(),
+				description: this.$inspectorDescription.val(),
+			};
+		},
+
+		syncInspectorAttachmentModel( values ) {
+			const attachment = wp.media.attachment( Number( values.attachment_id ) );
+			attachment.set( {
+				title: values.title,
+				alt: '1' === values.decorative ? '' : values.alt_text,
+				caption: values.caption,
+				description: values.description,
+			} );
+		},
+
+		scheduleInspectorSave() {
 			if ( ! this.inspectedId ) return;
-			try {
-				const data = await request( 'uplink_mbe_update_attachment', {
-					attachment_id: this.inspectedId,
-					title: this.$inspectorTitle.val(),
-					alt_text: this.$inspectorAlt.val(),
-					decorative: this.$inspectorDecorative.prop( 'checked' ) ? '1' : '0',
-					caption: this.$inspectorCaption.val(),
-					description: this.$inspectorDescription.val(),
-				} );
-				const index = this.media.findIndex( ( item ) => Number( item.id ) === this.inspectedId );
-				if ( index >= 0 ) this.media[ index ] = data;
-				this.$inspectorNotice.text( config.strings.saved );
-				this.renderMedia();
-				this.showInspector( this.inspectedId );
-				this.$inspectorNotice.text( config.strings.saved );
-			} catch ( error ) {
-				this.$inspectorNotice.text( error.message ).addClass( 'is-error' );
+			this.inspectorDirty = true;
+			this.syncInspectorAttachmentModel( this.inspectorValues() );
+			window.clearTimeout( this.inspectorSaveTimer );
+			this.inspectorSaveTimer = window.setTimeout( () => this.persistInspectorChanges(), 500 );
+		},
+
+		saveInspectorChange() {
+			if ( ! this.inspectedId ) return;
+			this.inspectorDirty = true;
+			this.syncInspectorAttachmentModel( this.inspectorValues() );
+			window.clearTimeout( this.inspectorSaveTimer );
+			this.persistInspectorChanges();
+		},
+
+		persistInspectorChanges( force = false ) {
+			if ( ! this.inspectedId || ( ! force && ! this.inspectorDirty ) ) return this.inspectorSaveChain;
+			window.clearTimeout( this.inspectorSaveTimer );
+			const values = this.inspectorValues();
+			const attachmentId = Number( values.attachment_id );
+			this.inspectorDirty = false;
+			this.syncInspectorAttachmentModel( values );
+			this.inspectorSavesPending += 1;
+			if ( this.inspectedId === attachmentId ) {
+				this.$inspectorNotice.removeClass( 'is-error is-saved' ).addClass( 'is-saving' ).text( config.strings.savingChanges );
 			}
+
+			this.inspectorSaveChain = this.inspectorSaveChain
+				.catch( () => false )
+				.then( async () => {
+					let saved = false;
+					try {
+						const data = await request( 'uplink_mbe_update_attachment', values );
+						const index = this.media.findIndex( ( item ) => Number( item.id ) === attachmentId );
+						if ( index >= 0 ) this.media[ index ] = data;
+						saved = true;
+						return true;
+					} catch ( error ) {
+						if ( this.inspectedId === attachmentId ) {
+							this.inspectorDirty = true;
+							this.$inspectorNotice.removeClass( 'is-saving is-saved' ).addClass( 'is-error' ).text( error.message );
+						}
+						return false;
+					} finally {
+						this.inspectorSavesPending = Math.max( 0, this.inspectorSavesPending - 1 );
+						if ( saved && this.inspectedId === attachmentId && 0 === this.inspectorSavesPending ) {
+							this.$inspectorNotice.removeClass( 'is-error is-saving' ).addClass( 'is-saved' ).text( config.strings.saved );
+						}
+					}
+				} );
+			return this.inspectorSaveChain;
+		},
+
+		async saveInspector( event ) {
+			event?.preventDefault?.();
+			const attachmentId = this.inspectedId;
+			if ( ! await this.persistInspectorChanges( true ) || this.inspectedId !== attachmentId ) return;
+			this.renderMedia();
+			this.showInspector( attachmentId );
+			this.$inspectorNotice.addClass( 'is-saved' ).text( config.strings.saved );
 		},
 
 		editInspectedImage( event ) {
@@ -1460,7 +1537,7 @@
 					openEditor();
 				} else {
 					attachment.fetch().done( openEditor ).fail( () => {
-						this.$inspectorNotice.text( config.strings.error ).addClass( 'is-error' );
+						this.$inspectorNotice.removeClass( 'is-saving is-saved' ).addClass( 'is-error' ).text( config.strings.error );
 					} );
 				}
 				return;
@@ -1474,11 +1551,23 @@
 		async insertInspected( event ) {
 			event.preventDefault();
 			if ( ! this.inspectedId || ! this.selection ) return;
+			const attachmentId = this.inspectedId;
+			const actionLabel = this.actionLabel();
+			const committing = this.inspectorDirty || this.inspectorSavesPending > 0;
+			this.$inspectorInsert.prop( 'disabled', true ).attr( 'aria-busy', 'true' ).addClass( 'is-busy' );
+			this.$inspectorInsert.text( committing ? config.strings.savingChanges : config.strings.inserting );
+			this.$inspectorNotice.removeClass( 'is-error is-saved' ).addClass( 'is-saving' ).text( committing ? config.strings.savingChanges : config.strings.inserting );
+			if ( ! await this.persistInspectorChanges() ) {
+				this.$inspectorInsert.prop( 'disabled', false ).removeAttr( 'aria-busy' ).removeClass( 'is-busy' ).text( actionLabel );
+				return;
+			}
+			this.$inspectorInsert.text( config.strings.inserting );
+			this.$inspectorNotice.removeClass( 'is-error is-saved' ).addClass( 'is-saving' ).text( config.strings.inserting );
 
-			const attachment = wp.media.attachment( this.inspectedId );
+			const attachment = wp.media.attachment( attachmentId );
 			try {
-				const hydrated = await hydrateAttachment( attachment, this.inspectedId );
-				this.selection.reset( [ selectionAttachment( hydrated, this.inspectedId ) ] );
+				const hydrated = await hydrateAttachment( attachment, attachmentId );
+				this.selection.reset( [ selectionAttachment( hydrated, attachmentId ) ] );
 				this.updateSelected();
 
 				const $insertButton = this.controller.$el
@@ -1494,7 +1583,8 @@
 				this.controller.state().trigger( 'select' );
 				this.controller.reset();
 			} catch ( error ) {
-				this.$inspectorNotice.text( config.strings.error ).addClass( 'is-error' );
+				this.$inspectorNotice.removeClass( 'is-saving is-saved' ).addClass( 'is-error' ).text( config.strings.error );
+				this.$inspectorInsert.prop( 'disabled', false ).removeAttr( 'aria-busy' ).removeClass( 'is-busy' ).text( actionLabel );
 			}
 		},
 
