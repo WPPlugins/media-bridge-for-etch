@@ -694,6 +694,13 @@
 
 	function applyStateData( data, append = false ) {
 		state.collections = data.collections || [];
+		if ( window.uplinkMbeMediaModal ) {
+			window.uplinkMbeMediaModal.uploadDestinations = state.collections.map( ( collection ) => ( {
+				id: Number( collection.id ),
+				name: collection.name,
+				depth: Number( collection.depth ) || 0,
+			} ) );
+		}
 		if ( append ) {
 			const existing = new Set( state.media.map( ( media ) => media.id ) );
 			state.media = state.media.concat( ( data.media || [] ).filter( ( media ) => ! existing.has( media.id ) ) );
