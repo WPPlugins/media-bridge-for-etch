@@ -207,6 +207,9 @@
 			$( '<option />' ).val( 0 ).text( config.strings.topLevel )
 		);
 		( config.uploadDestinations || [] ).forEach( ( destination ) => {
+			if ( Number( destination.depth ) >= Number( config.maxCollectionDepth || 2 ) - 1 ) {
+				return;
+			}
 			$collectionParent.append(
 				$( '<option />' )
 					.val( destination.id )
@@ -391,7 +394,9 @@
 				config.uploadDestinations.push( created );
 				const optionText = `${ '\u00a0'.repeat( created.depth * 3 ) }${ created.name }`;
 				$destination.append( $( '<option />' ).val( created.id ).text( optionText ) ).val( String( created.id ) ).trigger( 'change' );
-				$collectionParent.append( $( '<option />' ).val( created.id ).text( optionText ) );
+				if ( created.depth < Number( config.maxCollectionDepth || 2 ) - 1 ) {
+					$collectionParent.append( $( '<option />' ).val( created.id ).text( optionText ) );
+				}
 				$collectionName.val( '' );
 				$collectionStatus.text( config.strings.collectionCreated );
 				window.setTimeout( () => {

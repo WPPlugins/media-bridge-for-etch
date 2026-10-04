@@ -73,6 +73,7 @@ final class Native_Media_Library {
 				'maxUploadBytes' => wp_max_upload_size(),
 				'maxUploadSize' => size_format( wp_max_upload_size() ),
 				'uploadDestinations' => $upload_destinations,
+				'maxCollectionDepth' => Plugin::etch_collection_depth(),
 				'canManageCollections' => $taxonomy && current_user_can( $taxonomy->cap->manage_terms ),
 				'cimoAvailable' => defined( 'CIMO_FILE' ),
 				'altIconUrl' => UPLINK_MBE_URL . 'assets/universal-access-circle-stroke-sharp.svg',
@@ -240,6 +241,7 @@ final class Native_Media_Library {
 				'collections' => $this->native_collection_data(),
 				'counts'      => $this->native_collection_counts(),
 				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
+				'maxCollectionDepth' => Plugin::etch_collection_depth(),
 				'canAssign'   => $taxonomy && current_user_can( $taxonomy->cap->assign_terms ),
 				'canManage'   => $taxonomy && current_user_can( $taxonomy->cap->manage_terms ),
 				'strings'     => array(
@@ -705,6 +707,7 @@ final class Native_Media_Library {
 				'pageSize'     => self::PAGE_SIZE,
 				'pagination'   => ! empty( Plugin::settings()['native_pagination'] ),
 				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
+				'maxCollectionDepth' => Plugin::etch_collection_depth(),
 				'galleryEnabled' => $gallery_enabled,
 				'canCustomizeAppearance' => current_user_can( 'manage_options' ),
 				'appearance'    => $settings['appearance'],
@@ -1465,6 +1468,10 @@ final class Native_Media_Library {
 			wp_send_json_error( array( 'message' => $terms->get_error_message() ), 500 );
 		}
 		$terms = $this->etch->order_terms_hierarchically( $terms );
+		$parents = array();
+		foreach ( $terms as $term ) {
+			$parents[ (int) $term->term_id ] = (int) $term->parent;
+		}
 
 		$count_mode  = Plugin::settings()['parent_count_display'];
 		$needs_total = in_array( $count_mode, array( 'cumulative', 'direct_total' ), true );
@@ -1482,10 +1489,19 @@ final class Native_Media_Library {
 					}
 				}
 			}
+			$depth  = 0;
+			$parent = (int) $term->parent;
+			$seen   = array();
+			while ( $parent && isset( $parents[ $parent ] ) && ! isset( $seen[ $parent ] ) ) {
+				$seen[ $parent ] = true;
+				++$depth;
+				$parent = $parents[ $parent ];
+			}
 			$collections[] = array(
 				'id'         => $term_id,
 				'name'       => $term->name,
 				'parent'     => (int) $term->parent,
+				'depth'      => $depth,
 				'count'      => $direct_count,
 				'totalCount' => $total_count,
 			);
@@ -1554,20 +1570,6 @@ final class Native_Media_Library {
 			$term = $this->etch->get_term( $term_id );
 			if ( ! $term ) {
 				wp_send_json_error( array( 'message' => __( 'The collection no longer exists.', 'media-bridge-for-etch' ) ), 404 );
-			}
-
-			if ( $parent ) {
-				$children = get_terms(
-					array(
-						'taxonomy'   => $this->etch->taxonomy(),
-						'hide_empty' => false,
-						'parent'     => $term_id,
-						'fields'     => 'ids',
-					)
-				);
-				if ( ! is_wp_error( $children ) && $children ) {
-					wp_send_json_error( array( 'message' => __( 'A collection with sub-collections cannot be moved below another collection.', 'media-bridge-for-etch' ) ), 400 );
-				}
 			}
 
 			$position_needed = (int) $term->parent !== $parent || null === $this->etch->get_position( $term_id );
@@ -2845,22 +2847,58 @@ final class Native_Media_Library {
 	}
 
 	private function validate_parent( int $parent, int $term_id = 0 ): string {
-		if ( ! $parent ) {
-			return '';
-		}
 		if ( $parent === $term_id ) {
 			return __( 'A collection cannot be its own parent.', 'media-bridge-for-etch' );
 		}
 
-		$parent_term = $this->etch->get_term( $parent );
-		if ( ! $parent_term ) {
-			return __( 'The selected parent collection no longer exists.', 'media-bridge-for-etch' );
+		$parent_depth = 0;
+		if ( $parent ) {
+			$parent_term = $this->etch->get_term( $parent );
+			if ( ! $parent_term ) {
+				return __( 'The selected parent collection no longer exists.', 'media-bridge-for-etch' );
+			}
+
+			$ancestors = get_ancestors( $parent, $this->etch->taxonomy(), 'taxonomy' );
+			if ( $term_id && in_array( $term_id, array_map( 'intval', $ancestors ), true ) ) {
+				return __( 'A collection cannot be moved inside one of its sub-collections.', 'media-bridge-for-etch' );
+			}
+			$parent_depth = count( $ancestors ) + 1;
 		}
-		if ( $parent_term->parent ) {
-			return __( 'Etch Collections support a maximum of two levels.', 'media-bridge-for-etch' );
+
+		$subtree_height = $term_id ? $this->collection_subtree_height( $term_id ) : 1;
+		$max_depth      = Plugin::etch_collection_depth();
+		if ( $parent_depth + $subtree_height > $max_depth ) {
+			/* translators: %d is the configured maximum number of collection levels. */
+			return sprintf( __( 'Etch Collections are limited to %d levels by the Media Bridge setting.', 'media-bridge-for-etch' ), $max_depth );
 		}
 
 		return '';
+	}
+
+	private function collection_subtree_height( int $term_id ): int {
+		$terms = $this->etch->get_terms();
+		if ( is_wp_error( $terms ) ) {
+			return 1;
+		}
+
+		$children = array();
+		foreach ( $terms as $term ) {
+			$children[ (int) $term->parent ][] = (int) $term->term_id;
+		}
+
+		$height = function ( int $current, array $visited = array() ) use ( &$height, $children ): int {
+			if ( isset( $visited[ $current ] ) ) {
+				return 1;
+			}
+			$visited[ $current ] = true;
+			$max_child_height = 0;
+			foreach ( $children[ $current ] ?? array() as $child_id ) {
+				$max_child_height = max( $max_child_height, $height( $child_id, $visited ) );
+			}
+			return 1 + $max_child_height;
+		};
+
+		return $height( $term_id );
 	}
 
 	/**
