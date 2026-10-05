@@ -691,15 +691,25 @@
 		initialize( options ) {
 			this.controller = options.controller;
 			this.selection = this.controller.state().get( 'selection' );
+			const library = this.controller.state().get( 'library' );
 			// ACF customizes the native attachment browser through its toolbar.
 			// The enhanced browser owns its filters, but exposing the same minimal
 			// interface lets ACF finish opening image and file field frames.
 			this.toolbar = { get: () => null };
 			this.filter = this.controller.uplinkMbeCollectionFilter || 'all';
 			this.collectionId = Number( this.controller.uplinkMbeCollectionId ) || 0;
-			// Instant Images refreshes the active WordPress media view through this
-			// collection method before selecting the imported attachment.
-			this.collection = { _requery: () => this.resetAndFetch() };
+			// Gutenberg's specialized media pickers (including Site Icon) expect the
+			// active content view to expose WordPress's full attachments collection.
+			// Keep that native contract instead of using a partial refresh shim.
+			this.collection = library || wp.media.query( this.controller.options?.library || {} );
+			const nativeRequery = 'function' === typeof this.collection._requery
+				? this.collection._requery.bind( this.collection )
+				: null;
+			this.collection._requery = ( ...args ) => {
+				const result = nativeRequery ? nativeRequery( ...args ) : this.collection.more();
+				this.resetAndFetch();
+				return result;
+			};
 			this.controller.uplinkMbeCollectionsView = this;
 			this.search = '';
 			this.searchTimer = null;
@@ -744,7 +754,6 @@
 				// Storage may be unavailable in privacy-restricted browsers.
 			}
 
-			const library = this.controller.state().get( 'library' );
 			const type = library?.props?.get( 'type' );
 			const acfFieldKey = this.controller.acf?.get?.( 'field' ) || '';
 			const acfFieldType = acfFieldKey
