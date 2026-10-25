@@ -1,3 +1,8 @@
+/**
+ * Original editable gallery/lightbox source for Uplink Media Bridge for Etch.
+ * This file is handwritten, not generated or minified. No build step is required.
+ * Source and third-party build information are documented in readme.txt.
+ */
 ( function () {
 	'use strict';
 
@@ -259,7 +264,45 @@
 		overlay.appendChild( dialog );
 		document.body.appendChild( overlay );
 
-		active = { controlsTimer: null, controlsPlaying: false, keyboardControls: false, slideshow: false, playing: false, playbackTimer: null, slideshowFullscreen: false, interval: Math.max( 2000, Math.min( 30000, Number( gallery.dataset.uplinkMbeLightboxInterval ) || 5000 ) ), loop: gallery.dataset.uplinkMbeLightboxLoop !== 'false', startSlideshow: startSlideshowButton, play, slidePrevious, slideNext, exifWrap, exifButton, exifPanel, gallery, items, index, overlay, dialog, media, image, title, caption, info, counter, live, thumbnails, previous, next, close, fullscreenButton, zoomOut, zoomIn, zoomReset, resizeObserver: null };
+		active = {
+			controlsTimer: null,
+			controlsPlaying: false,
+			keyboardControls: false,
+			slideshow: false,
+			playing: false,
+			playbackTimer: null,
+			slideshowFullscreen: false,
+			interval: Math.max( 2000, Math.min( 30000, Number( gallery.dataset.uplinkMbeLightboxInterval ) || 5000 ) ),
+			loop: gallery.dataset.uplinkMbeLightboxLoop !== 'false',
+			startSlideshow: startSlideshowButton,
+			play,
+			slidePrevious,
+			slideNext,
+			exifWrap,
+			exifButton,
+			exifPanel,
+			gallery,
+			items,
+			index,
+			overlay,
+			dialog,
+			media,
+			image,
+			title,
+			caption,
+			info,
+			counter,
+			live,
+			thumbnails,
+			previous,
+			next,
+			close,
+			fullscreenButton,
+			zoomOut,
+			zoomIn,
+			zoomReset,
+			resizeObserver: null,
+		};
 		// Activity reveals controls without restarting the independent image timer.
 		for ( const type of [ 'pointermove', 'pointerdown' ] ) dialog.addEventListener( type, () => {
 			if ( active?.dialog !== dialog ) return;

@@ -4,7 +4,7 @@ Tags: etch, media, folders, wicked folders, happyfiles
 Requires at least: 7.0
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 2.7.0
+Stable tag: 2.7.1
 License: GPL-3.0-or-later
 
 Manage Etch Collections directly in WordPress, with optional Wicked Folders or HappyFiles synchronization.
@@ -262,6 +262,16 @@ Insert Collection Slider and select a collection. Choose one image for a single-
 Example: [etch_collection_gallery collection="123" layout="slider" slides="4" carousel_tablet="2" carousel_mobile="1" nav_position="bottom" nav_alignment="end" nav_shape="pill" nav_content="icon"]
 
 == Changelog ==
+
+= 2.7.1 =
+* Adds Keep originals to native WordPress uploads to bypass Cimo and preserve embedded EXIF, with automatic reset after the upload or closing the dialog.
+* Repairs collection assignment and refresh after WordPress 7.2 REST uploads.
+* Adds explicit nonces and attachment permissions to native collection saves and upload assignments.
+* Uses WordPress upload validation for conversion staging and bounds serialized-reference traversal.
+* Allows silent activation without Etch; integration features wait for Etch and show an administrator notice.
+* Limits notification and replacement assets to the media/editor screens that use them.
+* Documents editable first-party source and the steps to rebuild the plugin package.
+
 
 = 2.7.0 =
 
@@ -746,6 +756,16 @@ OpenStreetMap terms: https://osmfoundation.org/wiki/Terms_of_Use
 OpenStreetMap privacy: https://osmfoundation.org/wiki/Privacy_Policy
 
 Bundled image encoders run locally. Codec source, build and license references are in assets/vendor/jsquash/SOURCES.md. Leaflet source and license are in assets/vendor/leaflet. This release uses GPL-3.0-or-later for compatibility with the bundled Apache-2.0 codec wrappers. Third-party libraries retain their own licenses.
+
+== Source code and builds ==
+
+The ZIP includes editable PHP, JavaScript and CSS for all first-party code. assets/gallery-lightbox.js is the original handwritten source, not a generated or minified bundle. Edit it directly; no npm, webpack, transpiler or compilation step is required. First-party assets are served directly as shipped.
+
+Development repository: https://github.com/stphnwlkr/media-bridge-for-etch
+
+To make an installable ZIP, place media-bridge-for-etch.php, uninstall.php, readme.txt, LICENSE and the includes, assets and blocks directories inside a media-bridge-for-etch folder and ZIP that folder. Development tests, reports and old builds are excluded from the runtime package. The development checkout also provides python3 tools/build.py for this packaging step.
+
+Bundled third-party assets retain their upstream source, build and license references in the sections below and their assets/vendor SOURCES.md files. Browser Image Compression includes readable original sources in its source map. Leaflet includes leaflet-src.js.
 
 == Third-party licenses ==
 

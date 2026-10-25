@@ -230,11 +230,13 @@
 				return;
 			}
 			handled = true;
-			attachment.off( 'change:uploading change:id', complete );
+			attachment.off( 'change:uploading change:id change sync', complete );
 			refreshAfterUpload( frame, attachment );
 		};
 
-		attachment.on( 'change:uploading change:id', complete );
+		// WordPress 7.2's browser pipeline clears uploading silently before its
+		// final fetch. Also observe its sync and fallback model update.
+		attachment.on( 'change:uploading change:id change sync', complete );
 		complete();
 	}
 
