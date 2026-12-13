@@ -5,15 +5,24 @@
 	const el = element.createElement;
 	const { registerBlockType } = blocks;
 	const { InspectorControls, PanelColorSettings, useBlockProps } = blockEditor;
-	const { Button, Modal, PanelBody, Placeholder, RangeControl, SelectControl, ToggleControl } = components;
+	const { Button, Disabled, Modal, PanelBody, Placeholder, RangeControl, SelectControl, ToggleControl } = components;
 	const { __, sprintf } = i18n;
 
-	const collectionOptions = [ { label: __( 'Choose a collection', 'media-bridge-for-etch' ), value: 0 } ].concat(
-		config.collections.map( ( collection ) => ( {
-			label: `${ collection.parent ? '— ' : '' }${ collection.name }`,
-			value: collection.id,
-		} ) )
-	);
+	function useCollectionOptions() {
+		const [ collections, setCollections ] = element.useState( () => config.collections );
+		element.useEffect( () => {
+			const update = () => setCollections( config.collections );
+			document.addEventListener( 'uplink-mbe-collection-created', update );
+			update();
+			return () => document.removeEventListener( 'uplink-mbe-collection-created', update );
+		}, [] );
+		return [ { label: __( 'Choose a collection', 'media-bridge-for-etch' ), value: 0 } ].concat(
+			collections.map( ( collection ) => ( {
+				label: `${ collection.parent ? '— ' : '' }${ collection.name }`,
+				value: collection.id,
+			} ) )
+		);
+	}
 
 	const layoutOptions = [
 		{ label: __( 'Slider', 'media-bridge-for-etch' ), value: 'slider' },
@@ -36,6 +45,7 @@
 
 	registerBlockType( 'uplinkpress/collection-gallery', {
 		edit( { attributes, setAttributes } ) {
+			const collectionOptions = useCollectionOptions();
 			const previewRef = element.useRef( null );
 			element.useEffect( () => {
 				const root = previewRef.current;
@@ -51,7 +61,10 @@
 			const blockProps = useBlockProps( { className: 'uplink-mbe-gallery-editor', ref: previewRef } );
 			const openLightboxPreview = () => {
 				const images = previewRef.current
-					? Array.from( previewRef.current.querySelectorAll( '.wp-block-image img' ) ).map( ( image ) => {
+					? [
+						...previewRef.current.querySelectorAll( '.wp-block-image img' ),
+						...( previewRef.current.querySelector( 'template[data-uplink-mbe-gallery-overflow]' )?.content.querySelectorAll( '.wp-block-image img' ) || [] ),
+					].map( ( image ) => {
 						const trigger = image.closest( '.uplink-mbe-custom-lightbox-trigger' );
 						return {
 							src: trigger ? trigger.dataset.uplinkMbeSrc : ( image.currentSrc || image.src ),
@@ -226,6 +239,30 @@
 								{ label: __( 'No interaction', 'media-bridge-for-etch' ), value: 'none' },
 							],
 							onChange: ( value ) => setAttributes( { lightboxMode: value } ),
+						} ),
+						attributes.lightboxMode === 'custom' && el( ToggleControl, {
+							label: __( 'Peek and Theater viewer', 'media-bridge-for-etch' ),
+							checked: attributes.lightboxPhotoViewer,
+							help: __( 'Let visitors switch between Peek with neighboring photos and Theater with one photo.', 'media-bridge-for-etch' ),
+							onChange: ( value ) => setAttributes( { lightboxPhotoViewer: value } ),
+						} ),
+						attributes.lightboxMode === 'custom' && attributes.lightboxPhotoViewer && el( SelectControl, {
+							label: __( 'Opening view', 'media-bridge-for-etch' ),
+							value: attributes.lightboxOpeningView,
+							options: [
+								{ label: __( 'Peek', 'media-bridge-for-etch' ), value: 'peek' },
+								{ label: __( 'Theater', 'media-bridge-for-etch' ), value: 'theater' },
+							],
+							help: __( 'Applies when the gallery opens without fullscreen slideshow autoplay.', 'media-bridge-for-etch' ),
+							onChange: ( value ) => setAttributes( { lightboxOpeningView: value } ),
+						} ),
+						attributes.lightboxMode === 'custom' && el( RangeControl, {
+							label: __( 'Photos visible on page', 'media-bridge-for-etch' ),
+							value: attributes.visibleImageLimit,
+							min: 0,
+							max: 100,
+							help: __( 'Use 0 to show all photos. A +N tile opens the remaining photos in the lightbox.', 'media-bridge-for-etch' ),
+							onChange: ( value ) => setAttributes( { visibleImageLimit: value } ),
 						} ),
 						attributes.lightboxMode === 'custom' && el( ToggleControl, {
 							label: __( 'Show title in lightbox', 'media-bridge-for-etch' ),
@@ -507,4 +544,80 @@
 		isActive: [ 'layout' ],
 		scope: [ 'inserter' ],
 	} );
+	registerBlockType( 'uplinkpress/ramka-gallery', {
+		edit( { attributes, setAttributes } ) {
+			const collectionOptions = useCollectionOptions();
+			const blockProps = useBlockProps();
+			const collection = el( SelectControl, {
+				label: config.managerLabel || __( 'Photo collection', 'media-bridge-for-etch' ),
+				value: attributes.collectionId,
+				options: collectionOptions,
+				onChange: ( value ) => setAttributes( { collectionId: Number( value ) } ),
+			} );
+			return el( element.Fragment, null,
+				el( InspectorControls, null,
+					el( PanelBody, { title: __( 'Gallery settings', 'media-bridge-for-etch' ) },
+						collection,
+						el( ToggleControl, {
+							label: __( 'Include child folders', 'media-bridge-for-etch' ),
+							checked: attributes.includeChildren,
+							onChange: ( value ) => setAttributes( { includeChildren: value } ),
+						} ),
+						el( SelectControl, {
+							label: __( 'Image order', 'media-bridge-for-etch' ),
+							value: attributes.sortOrder || 'date',
+							options: [
+								{ label: __( 'Newest first', 'media-bridge-for-etch' ), value: 'date' },
+								{ label: __( 'Custom order', 'media-bridge-for-etch' ), value: 'custom' },
+								{ label: __( 'Random', 'media-bridge-for-etch' ), value: 'random' },
+							],
+							onChange: ( value ) => setAttributes( { sortOrder: value } ),
+						} ),
+						el( RangeControl, {
+							label: __( 'Maximum photos', 'media-bridge-for-etch' ),
+							value: attributes.limit, min: 1, max: 100,
+							onChange: ( value ) => setAttributes( { limit: value } ),
+						} ),
+						el( RangeControl, {
+							label: __( 'Photos visible on page', 'media-bridge-for-etch' ),
+							value: attributes.visibleImageLimit, min: 0, max: 100,
+							help: __( 'Use 0 to show all photos.', 'media-bridge-for-etch' ),
+							onChange: ( value ) => setAttributes( { visibleImageLimit: value } ),
+						} ),
+						el( SelectControl, {
+							label: __( 'Tile aspect ratio', 'media-bridge-for-etch' ),
+							value: attributes.ramkaTileAspect || 'mosaic',
+							help: __( 'Sets the crop on the gallery page. The lightbox shows the full photo.', 'media-bridge-for-etch' ),
+							options: [
+								{ label: __( 'Cropped mosaic', 'media-bridge-for-etch' ), value: 'mosaic' },
+								{ label: __( 'Original proportions', 'media-bridge-for-etch' ), value: 'original' },
+								{ label: __( 'Square (1:1)', 'media-bridge-for-etch' ), value: '1/1' },
+								{ label: __( 'Landscape (4:3)', 'media-bridge-for-etch' ), value: '4/3' },
+								{ label: __( 'Widescreen (16:9)', 'media-bridge-for-etch' ), value: '16/9' },
+								{ label: __( 'Portrait (4:5)', 'media-bridge-for-etch' ), value: '4/5' },
+							],
+							onChange: ( value ) => setAttributes( { ramkaTileAspect: value } ),
+						} ),
+						el( SelectControl, {
+							label: __( 'Opening view', 'media-bridge-for-etch' ),
+							value: attributes.lightboxOpeningView,
+							options: [
+								{ label: __( 'Peek', 'media-bridge-for-etch' ), value: 'peek' },
+								{ label: __( 'Theater', 'media-bridge-for-etch' ), value: 'theater' },
+							],
+							onChange: ( value ) => setAttributes( { lightboxOpeningView: value } ),
+						} )
+					)
+				),
+				el( 'div', blockProps, attributes.collectionId
+					? el( Disabled, null, el( ServerSideRender, { block: 'uplinkpress/ramka-gallery', attributes, skipBlockSupportAttributes: true } ) )
+					: el( Placeholder, { icon: 'format-gallery', label: __( 'Ramka Gallery', 'media-bridge-for-etch' ) }, collection )
+				)
+			);
+		},
+		save() {
+			return null;
+		},
+	} );
+
 } )( window.wp.blocks, window.wp.blockEditor, window.wp.components, window.wp.element, window.wp.i18n, window.wp.serverSideRender );

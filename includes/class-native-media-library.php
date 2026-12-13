@@ -62,6 +62,7 @@ final class Native_Media_Library {
 		if ( ! current_user_can( 'upload_files' ) || ! $this->etch->is_available() || 'native' !== $settings['provider'] || empty( $settings['default_media_screen'] ) ) {
 			return;
 		}
+		if ( wp_script_is( 'uplink-mbe-media-modal', 'enqueued' ) ) return;
 		Upload_Workspace::assets();
 		$manager_label = $this->manager_label();
 		$upload_destinations = $this->upload_destinations();
@@ -71,6 +72,7 @@ final class Native_Media_Library {
 		wp_add_inline_style( 'uplink-mbe-media-modal', $this->custom_color_css( true ) );
 		Upload_Workspace::ui_assets( array( 'uplink-mbe-media-modal' ) );
 		wp_enqueue_script( 'uplink-mbe-media-modal', UPLINK_MBE_URL . 'assets/media-modal.js', array( 'media-views', 'wp-util', 'uplink-mbe-upload-workspace' ), UPLINK_MBE_ASSET_VERSION, true );
+		Image_Conversion::assets( true );
 		wp_localize_script(
 			'uplink-mbe-media-modal',
 			'uplinkMbeMediaModal',
@@ -83,6 +85,7 @@ final class Native_Media_Library {
 				'maxCollectionDepth' => Plugin::etch_collection_depth(),
 				'canManageCollections' => $taxonomy && current_user_can( $taxonomy->cap->manage_terms ),
 				'cimoAvailable' => defined( 'CIMO_FILE' ),
+				'uploadEncoder' => isset( get_allowed_mime_types()['webp'] ) ? add_query_arg( 'ver', UPLINK_MBE_ASSET_VERSION, UPLINK_MBE_URL . 'assets/image-encode-worker.js' ) : '',
 				'actionIcons' => array(
 					'replace' => file_get_contents( UPLINK_MBE_PATH . 'assets/ai-swap-twotone-rounded.svg' ),
 					'save' => file_get_contents( UPLINK_MBE_PATH . 'assets/save-twotone-rounded.svg' ),
@@ -95,6 +98,7 @@ final class Native_Media_Library {
 				'parentCountDisplay' => Plugin::settings()['parent_count_display'],
 				'defaultMediaScreen' => ! empty( Plugin::settings()['default_media_screen'] ),
 				'strings'    => array(
+
 					'allMedia'       => __( 'All media', 'media-bridge-for-etch' ),
 					'collapseCollection' => __( 'Collapse collection', 'media-bridge-for-etch' ),
 					'collections'    => __( 'Collections', 'media-bridge-for-etch' ),
@@ -107,6 +111,7 @@ final class Native_Media_Library {
 					'fileInfo'       => __( 'Metadata', 'media-bridge-for-etch' ),
 					'exif'           => __( 'EXIF', 'media-bridge-for-etch' ),
 					'optimization'   => __( 'Optimization', 'media-bridge-for-etch' ),
+					'optimizeImage' => __( 'Optimize image', 'media-bridge-for-etch' ),
 					'fullFilePath' => __( 'Full file path', 'media-bridge-for-etch' ),
 					'copyPath' => __( 'Copy', 'media-bridge-for-etch' ),
 					'pathCopied' => __( 'File path copied.', 'media-bridge-for-etch' ),
@@ -208,6 +213,19 @@ final class Native_Media_Library {
 					'removeFile' => __( 'Remove %s', 'media-bridge-for-etch' ),
 					'uploadFileName' => __( 'File name', 'media-bridge-for-etch' ),
 					'renameUploadHelp' => __( 'You can rename optimized files too. The extension matches the file format.', 'media-bridge-for-etch' ),
+					'optimizeUpload' => __( 'Optimize as WebP', 'media-bridge-for-etch' ),
+					'optimizingUpload' => __( 'Optimizing…', 'media-bridge-for-etch' ),
+					'undoUploadOptimization' => __( 'Use original', 'media-bridge-for-etch' ),
+					'optimizedUpload' => __( 'Optimized as WebP', 'media-bridge-for-etch' ),
+					'uploadOptimizationNoSavings' => __( 'WebP was not smaller. Original kept.', 'media-bridge-for-etch' ),
+					'uploadOptimizationFailed' => __( 'Could not optimize this image. Original kept.', 'media-bridge-for-etch' ),
+					'uploadOptimizationHelp' => __( 'WebP keeps the image dimensions and removes embedded metadata.', 'media-bridge-for-etch' ),
+					/* translators: %1$s: Image size in megapixels. %2$s: Uplink safety cutoff in megapixels. */
+					'cimoImageTooLarge' => __( 'Uplink skipped Cimo for this %1$s MP JPEG. Uplink’s safety cutoff for Cimo is about %2$s MP. Resize a copy before uploading.', 'media-bridge-for-etch' ),
+					/* translators: %s: Image size in megapixels. */
+					'webpImageTooLarge' => __( 'This JPEG is %s megapixels. Uplink can optimize JPEGs up to 25 megapixels.', 'media-bridge-for-etch' ),
+					/* translators: %s: Image size in megapixels. */
+					'imagePreviewTooLarge' => __( 'Preview skipped for this %s-megapixel JPEG.', 'media-bridge-for-etch' ),
 					'validFileName' => __( 'Enter a file name without slashes.', 'media-bridge-for-etch' ),
 					'fileReady' => __( 'Ready', 'media-bridge-for-etch' ),
 					'fileWillOptimize' => __( 'Will optimize', 'media-bridge-for-etch' ),
@@ -222,6 +240,10 @@ final class Native_Media_Library {
 					/* translators: %d is the number of failed files ready to retry. */
 					'retryFiles' => __( 'Retry %d', 'media-bridge-for-etch' ),
 					'uploading' => __( 'Uploading…', 'media-bridge-for-etch' ),
+					'continueUpload' => __( 'Continue in background', 'media-bridge-for-etch' ),
+					'uploadWaiting' => __( 'WordPress is still waiting for the upload to finish. You can close this window and let it continue in the background.', 'media-bridge-for-etch' ),
+					'preparingCimoUpload' => __( 'Preparing images with Cimo…', 'media-bridge-for-etch' ),
+					'cimoPreparationFailed' => __( 'Cimo did not finish. The original files are ready to upload.', 'media-bridge-for-etch' ),
 					/* translators: 1: number of finished uploads, 2: total number of uploads. */
 					'uploadingFiles' => __( '%1$d of %2$d finished', 'media-bridge-for-etch' ),
 					/* translators: 1: number of successful uploads, 2: number of failed uploads. */
@@ -719,7 +741,12 @@ final class Native_Media_Library {
 		wp_add_inline_style( 'uplink-mbe-native-media', $this->custom_color_css() );
 		Exif_Map::assets();
 		Image_Conversion::assets();
-		wp_enqueue_script( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.js', array( 'media-editor' ), $native_media_asset_version, true );
+		$native_media_dependencies = array( 'media-editor' );
+		if ( Focal_Point::enabled() ) {
+			Focal_Point::library_assets();
+			$native_media_dependencies[] = 'uplink-mbe-focal-point';
+		}
+		wp_enqueue_script( 'uplink-mbe-native-media', UPLINK_MBE_URL . 'assets/native-media.js', $native_media_dependencies, $native_media_asset_version . '.focal.1', true );
 		$this->enqueue_attachment_compatibility_assets();
 
 		$taxonomy        = get_taxonomy( $this->etch->taxonomy() );
@@ -935,6 +962,10 @@ final class Native_Media_Library {
 				<div class="uplink-mbe-native-title-group">
 					<div class="uplink-mbe-native-title-row">
 					<h1><?php echo esc_html( $manager_label ); ?></h1>
+					<span class="uplink-mbe-heading-version"><?php
+						/* translators: %s is the installed plugin version. */
+						printf( esc_html__( 'Version %s', 'media-bridge-for-etch' ), esc_html( UPLINK_MBE_VERSION ) );
+					?></span>
 					<button type="button" class="uplink-mbe-info-toggle" id="uplink-mbe-info-toggle" aria-expanded="false" aria-controls="uplink-mbe-info-popup" aria-label="<?php echo esc_attr( $about_label ); ?>">
 							<span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
 						</button>
@@ -1145,6 +1176,7 @@ final class Native_Media_Library {
 <wa-tab panel="file" id="uplink-mbe-attachment-file-tab" aria-selected="false" aria-controls="uplink-mbe-attachment-file-panel"><?php esc_html_e( 'Metadata', 'media-bridge-for-etch' ); ?></wa-tab>
 <wa-tab panel="exif" id="uplink-mbe-attachment-exif-tab" aria-selected="false" aria-controls="uplink-mbe-attachment-exif" hidden><?php esc_html_e( 'EXIF', 'media-bridge-for-etch' ); ?></wa-tab>
 <wa-tab panel="optimization" id="uplink-mbe-attachment-optimization-tab" aria-selected="false" aria-controls="uplink-mbe-attachment-optimization" hidden><?php esc_html_e( 'Optimization', 'media-bridge-for-etch' ); ?></wa-tab>
+<wa-tab panel="focal" id="uplink-mbe-attachment-focal-tab" aria-selected="false" aria-controls="uplink-mbe-attachment-focal-panel" hidden><?php esc_html_e( 'Focal point', 'media-bridge-for-etch' ); ?></wa-tab>
 								<wa-tab-panel name="main" id="uplink-mbe-attachment-main-panel" class="uplink-mbe-attachment-metadata-panel uplink-mbe-attachment-section uplink-mbe-attachment-fields" role="tabpanel" aria-labelledby="uplink-mbe-attachment-main-tab"><div class="uplink-mbe-attachment-field-stack">
 																		<wa-input size="small" label="<?php esc_attr_e( 'Title', 'media-bridge-for-etch' ); ?>" type="text" id="uplink-mbe-attachment-title-input"></wa-input>
 																		<wa-textarea size="small" label="<?php esc_attr_e( 'Alt text', 'media-bridge-for-etch' ); ?>" id="uplink-mbe-attachment-alt" rows="3"></wa-textarea>
@@ -1175,6 +1207,7 @@ final class Native_Media_Library {
 								</wa-tab-panel>
 								<wa-tab-panel name="exif" class="uplink-mbe-attachment-metadata-panel uplink-mbe-attachment-exif" id="uplink-mbe-attachment-exif" role="tabpanel" aria-labelledby="uplink-mbe-attachment-exif-tab" hidden><dl></dl></wa-tab-panel>
 								<wa-tab-panel name="optimization" class="uplink-mbe-attachment-metadata-panel uplink-mbe-optimization-details" id="uplink-mbe-attachment-optimization" role="tabpanel" aria-labelledby="uplink-mbe-attachment-optimization-tab" hidden><div id="uplink-mbe-conversion-controls" hidden></div><div class="uplink-mbe-optimization-groups" id="uplink-mbe-attachment-optimization-list"></div></wa-tab-panel>
+								<wa-tab-panel name="focal" id="uplink-mbe-attachment-focal-panel" class="uplink-mbe-attachment-metadata-panel" role="tabpanel" aria-labelledby="uplink-mbe-attachment-focal-tab" hidden><div id="uplink-mbe-attachment-focal-point"></div></wa-tab-panel>
 							</wa-tab-group>
 							<div class="uplink-mbe-attachment-actions">
 								<a href="#" class="button" id="uplink-mbe-attachment-edit" title="<?php esc_attr_e( 'Edit image', 'media-bridge-for-etch' ); ?>" aria-label="<?php esc_attr_e( 'Edit image', 'media-bridge-for-etch' ); ?>" hidden><span class="dashicons dashicons-wordpress-alt" aria-hidden="true"></span><span><?php esc_html_e( 'Edit', 'media-bridge-for-etch' ); ?></span></a>
@@ -1655,7 +1688,8 @@ final class Native_Media_Library {
 			$this->etch->append_position( $saved_id, $parent );
 		}
 
-		wp_send_json_success( array( 'term_id' => $saved_id ) );
+		$saved_term = $this->etch->get_term( $saved_id );
+		wp_send_json_success( array( 'term_id' => $saved_id, 'name' => wp_specialchars_decode( $saved_term->name ?? $name ) ) );
 	}
 
 	public function ajax_reorder_collections(): void {
@@ -2389,6 +2423,10 @@ final class Native_Media_Library {
 
 		if ( $include_compat ) {
 			$data['compat'] = $this->attachment_compatibility_data( $attachment_id );
+			if ( $is_image && Focal_Point::enabled() && current_user_can( 'edit_post', $attachment_id ) ) {
+				$data['focalPoint'] = Focal_Point::attachment_data( $attachment_id );
+			}
+
 		}
 
 		return $data;
@@ -2413,8 +2451,11 @@ final class Native_Media_Library {
 			require_once ABSPATH . 'wp-admin/includes/media.php';
 		}
 
-		$exclude_etch = function ( array $fields ): array {
+		$exclude_etch = function ( array $fields ) use ( $attachment_id ): array {
 			unset( $fields[ $this->etch->taxonomy() ], $fields['uplink_mbe_collections'] );
+			if ( Focal_Point::enabled() && wp_attachment_is_image( $attachment_id ) && function_exists( 'wpcmfp_media_add_media_custom_field' ) ) {
+				unset( $fields['background_position_desktop'] );
+			}
 			return $fields;
 		};
 		add_filter( 'attachment_fields_to_edit', $exclude_etch, PHP_INT_MAX );

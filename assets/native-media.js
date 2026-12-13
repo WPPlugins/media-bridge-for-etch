@@ -145,6 +145,9 @@
 		attachmentDate: document.getElementById( 'uplink-mbe-attachment-date' ),
 		attachmentCollectionOptions: document.getElementById( 'uplink-mbe-attachment-collection-options' ),
 		attachmentCompatibility: document.getElementById( 'uplink-mbe-attachment-compatibility' ),
+		attachmentFocalPoint: document.getElementById( 'uplink-mbe-attachment-focal-point' ),
+		attachmentFocalTab: document.getElementById( 'uplink-mbe-attachment-focal-tab' ),
+		attachmentFocalPanel: document.getElementById( 'uplink-mbe-attachment-focal-panel' ),
 		attachmentCompatibilityForm: document.getElementById( 'uplink-mbe-attachment-compatibility-form' ),
 		attachmentMainTab: document.getElementById( 'uplink-mbe-attachment-main-tab' ),
 		attachmentFileTab: document.getElementById( 'uplink-mbe-attachment-file-tab' ),
@@ -1583,6 +1586,7 @@
 		const activeFilter = filters.find( ( [ key ] ) => key === state.healthFilter ) || filters[ 0 ];
 		elements.healthDescription.textContent = activeFilter[ 2 ];
 		elements.healthDescription.hidden = false;
+		document.dispatchEvent( new CustomEvent( 'uplink-mbe-health-render', { detail: { ids: 'missing_sizes' === state.healthFilter ? ( state.health.ids?.missing_sizes || [] ) : [] } } ) );
 		const issueCount = Number( state.health.counts?.all_issues || 0 );
 		elements.healthTabCount.textContent = String( issueCount );
 		const total = Number( state.health.total || 0 );
@@ -2481,6 +2485,16 @@
 	}
 
 	function renderAttachmentCompatibility( media ) {
+		const focal = elements.attachmentFocalPoint;
+		focal.replaceChildren();
+		const available = Boolean( media.focalPoint?.preview && window.uplinkFocalPoint );
+		elements.attachmentFocalTab.hidden = ! available;
+		elements.attachmentFocalTab.disabled = ! available;
+		if ( available ) {
+			window.uplinkFocalPoint.library( focal, media, config.ajaxUrl );
+		} else if ( 'focal' === activeDetailTab ) {
+			setAttachmentMetadataTab( 'main' );
+		}
 		if ( ! elements.attachmentCompatibility || ! elements.attachmentCompatibilityForm ) {
 			return;
 		}
@@ -2506,6 +2520,7 @@
 				return;
 			}
 			Object.assign( media, detailed );
+
 			renderAttachmentCompatibility( media );
 		} catch ( error ) {
 			if ( generation === attachmentCompatGeneration && currentAttachment?.id === media.id ) {
@@ -2528,6 +2543,7 @@
 		const activeTab = 'file' === requestedTab
 			|| ( 'exif' === requestedTab && exifAvailable )
 			|| ( 'optimization' === requestedTab && optimizationAvailable )
+			|| ( 'focal' === requestedTab && ! elements.attachmentFocalTab.hidden )
 			? requestedTab
 			: 'main';
 		if ( activeDetailTab !== activeTab ) resetAttachmentTabScroll();
@@ -2538,6 +2554,7 @@
 			[ 'file', elements.attachmentFileTab, elements.attachmentFilePanel ],
 			[ 'exif', elements.attachmentExifTab, elements.attachmentExif ],
 			[ 'optimization', elements.attachmentOptimizationTab, elements.attachmentOptimization ],
+			[ 'focal', elements.attachmentFocalTab, elements.attachmentFocalPanel ],
 		];
 		tabs.forEach( ( [ name, tab, panel ] ) => {
 			const selected = name === activeTab;
@@ -2581,6 +2598,7 @@
 		elements.attachmentFilename.textContent = media.filename || '—';
 		elements.attachmentPath.textContent = media.filePath || media.filename;
 		elements.attachmentFullPath.textContent = media.fullFilePath || media.url || '';
+
 		elements.attachmentReplace.disabled = Boolean( media.conversion );
 		elements.attachmentReplace.hidden = ! media.canEdit || ! window.uplinkMbeReplacement;
 		elements.attachmentType.textContent = media.mime || media.fileType || '—';
@@ -2594,6 +2612,9 @@
 		elements.attachmentDescription.value = media.description || '';
 		if ( elements.attachmentCompatibilityForm ) {
 			elements.attachmentCompatibilityForm.replaceChildren();
+			elements.attachmentFocalTab.hidden = true;
+			elements.attachmentFocalTab.disabled = true;
+			elements.attachmentFocalPoint.replaceChildren();
 			elements.attachmentCompatibility.hidden = true;
 			currentCompatSnapshot = '';
 		}
@@ -3061,6 +3082,7 @@
 	} );
 	elements.libraryTab.addEventListener( 'click', () => setWorkspaceMode( 'library' ) );
 	elements.healthTab.addEventListener( 'click', () => setWorkspaceMode( 'health' ) );
+	document.addEventListener( 'uplink-mbe-image-sizes-saved', async () => { await loadHealth( true ); loadState(); } );
 	elements.healthRescan.addEventListener( 'click', async () => {
 		await loadHealth( true );
 		state.page = 1;
@@ -3265,7 +3287,7 @@
 	elements.attachmentDelete.addEventListener( 'click', () => currentAttachment && deleteMedia( [ currentAttachment.id ], true ) );
 	elements.attachmentPrevious.addEventListener( 'click', () => navigateAttachment( -1 ) );
 	elements.attachmentNext.addEventListener( 'click', () => navigateAttachment( 1 ) );
-	[ elements.attachmentMainTab, elements.attachmentFileTab, elements.attachmentExifTab, elements.attachmentOptimizationTab ].forEach( ( tab ) => {
+	[ elements.attachmentMainTab, elements.attachmentFileTab, elements.attachmentExifTab, elements.attachmentOptimizationTab, elements.attachmentFocalTab ].forEach( ( tab ) => {
 		tab.addEventListener( 'click', () => setAttachmentMetadataTab( tab.id.replace( 'uplink-mbe-attachment-', '' ).replace( '-tab', '' ) ) );
 
 	} );
@@ -3334,11 +3356,12 @@
 			openAttachmentModal( attachment, elements.upload );
 		};
 		frame.uplinkMbeRefreshUploadResults = () => loadState();
-		frame.uplinkMbeHandleCreatedAttachment = ( id ) => {
+		frame.uplinkMbeHandleCreatedAttachment = ( id, destination = frame.uplinkMbeUploadDestinationId ) => {
 			createdAttachmentChain = createdAttachmentChain.then( async () => {
 				const attachmentId = Number( id );
 				if ( ! attachmentId ) return;
-				const destinationId = Number( frame.uplinkMbeUploadDestinationId ) || 0;
+				await window.uplinkMbeImageSizeRepair?.afterUpload( attachmentId );
+				const destinationId = Number( destination ) || 0;
 
 				if ( destinationId ) {
 					try {

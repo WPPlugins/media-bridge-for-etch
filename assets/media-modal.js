@@ -6,6 +6,9 @@
 		return;
 	}
 
+	let activeUploadFrame = null;
+	const watchedUploads = new WeakSet();
+
 	function patchManagerUploadTransition() {
 		const libraryPrototype = wp.media.controller?.Library?.prototype;
 		if ( ! libraryPrototype || libraryPrototype.uplinkMbeManagerUploadPatched || 'function' !== typeof libraryPrototype.uploading ) {
@@ -13,10 +16,9 @@
 		}
 		const originalUploading = libraryPrototype.uploading;
 		libraryPrototype.uploading = function ( attachment ) {
-			// WordPress normally replaces the Upload view with its native Browse
-			// view as soon as a file enters the queue. The manager upload flow owns
-			// this transition and closes into its attachment editor when complete.
-			if ( this.frame?.uplinkMbeManagerUpload && 'upload' === this.frame.content.mode() ) {
+			// Keep staged uploads visible until their server-side work settles.
+			if ( ( this.frame?.uplinkMbeManagerUpload || this.frame?.uplinkMbeUploadPending?.() )
+				&& 'upload' === this.frame.content.mode() ) {
 				return;
 			}
 			return originalUploading.apply( this, arguments );
@@ -192,21 +194,19 @@
 		}
 	}
 
-	async function refreshAfterUpload( frame, attachment ) {
+	async function refreshAfterUpload( frame, attachment, collection ) {
 		const id = Number( attachment.get( 'id' ) || attachment.id );
 		if ( ! id ) {
 			return;
 		}
+		await window.uplinkMbeImageSizeRepair?.afterUpload( id, text => frame.$el.find( '.uplink-mbe-upload-progress-text' ).text( text ) );
 		if ( 'function' === typeof frame.uplinkMbeHandleCreatedAttachment ) {
-			await frame.uplinkMbeHandleCreatedAttachment( id );
+			await frame.uplinkMbeHandleCreatedAttachment( id, collection );
 			return;
 		}
 
-		const hasUploadDestination = undefined !== frame.uplinkMbeUploadDestinationId;
-		const collection = hasUploadDestination ? Number( frame.uplinkMbeUploadDestinationId ) || 0 : Number( frame.uplinkMbeCollectionId ) || 0;
-		const shouldAssign = hasUploadDestination ? Boolean( collection ) : 'collection' === frame.uplinkMbeCollectionFilter && collection;
 		try {
-			if ( shouldAssign ) {
+			if ( collection ) {
 				await request( 'uplink_mbe_assign_media', {
 					media_ids: JSON.stringify( [ id ] ),
 					collection,
@@ -220,10 +220,14 @@
 			if ( currentView ) {
 				currentView.resetAndFetch();
 			}
+			await frame.uplinkMbeRecordUploadSuccess?.( id, attachment );
 		}
 	}
 
 	function watchUpload( frame, attachment ) {
+		const hasUploadDestination = undefined !== frame.uplinkMbeUploadDestinationId;
+		const collection = hasUploadDestination ? Number( frame.uplinkMbeUploadDestinationId ) || 0
+			: 'collection' === frame.uplinkMbeCollectionFilter ? Number( frame.uplinkMbeCollectionId ) || 0 : 0;
 		let handled = false;
 		const complete = () => {
 			if ( handled || attachment.get( 'uploading' ) || ! ( attachment.get( 'id' ) || attachment.id ) ) {
@@ -231,7 +235,7 @@
 			}
 			handled = true;
 			attachment.off( 'change:uploading change:id change sync', complete );
-			refreshAfterUpload( frame, attachment );
+			refreshAfterUpload( frame, attachment, collection );
 		};
 
 		// WordPress 7.2's browser pipeline clears uploading silently before its
@@ -257,7 +261,7 @@
 			'click .uplink-mbe-modal-inspector-insert': 'insertInspected',
 			'click .uplink-mbe-modal-inspector-tab': 'switchInspectorTab',
 			'keydown .uplink-mbe-modal-inspector-tab': 'navigateInspectorTabs',
-			'input .uplink-mbe-modal-inspector-title, .uplink-mbe-modal-inspector-alt, .uplink-mbe-modal-inspector-caption, .uplink-mbe-modal-inspector-description': 'scheduleInspectorSave',
+			'input .uplink-mbe-modal-inspector-title, .uplink-mbe-modal-inspector-alt, .uplink-mbe-modal-inspector-caption, .uplink-mbe-modal-inspector-description': 'markInspectorDirty',
 			'change .uplink-mbe-modal-inspector-title, .uplink-mbe-modal-inspector-alt, .uplink-mbe-modal-inspector-caption, .uplink-mbe-modal-inspector-description': 'saveInspectorChange',
 			'change .uplink-mbe-modal-inspector-decorative': 'toggleDecorative',
 			'submit .uplink-mbe-modal-search': 'searchMedia',
@@ -324,7 +328,6 @@
 			this.inspectedId = 0;
 			this.inspectorTab = 'details';
 			this.inspectorDirty = false;
-			this.inspectorSaveTimer = null;
 			this.inspectorSaveChain = Promise.resolve( true );
 			this.inspectorSavesPending = 0;
 			this.pendingSelectionId = 0;
@@ -472,7 +475,9 @@
 			this.$inspectorDecorative = $( '<input type="checkbox" class="uplink-mbe-modal-inspector-decorative" />' );
 			this.$inspectorCaption = $( '<textarea rows="3" class="uplink-mbe-modal-inspector-caption" />' );
 			this.$inspectorDescription = $( '<textarea rows="4" class="uplink-mbe-modal-inspector-description" />' );
-			this.$inspectorNotice = $( '<p class="uplink-mbe-modal-inspector-notice screen-reader-text" aria-live="polite" />' );
+			this.$inspectorNotice = $( '<p class="uplink-mbe-modal-inspector-notice" role="status" />' );
+			this.$inspectorOptimize = $( '<button type="button" class="button" hidden />' ).text( config.strings.optimizeImage )
+				.on( 'click', () => this.optimizeInspectedImage() );
 			this.$inspectorReplace = $( '<button type="button" class="button" />' ).text( config.strings.replaceAction ).attr( { title: window.uplinkMbeReplacement?.strings.title || 'Replace file', 'aria-label': window.uplinkMbeReplacement?.strings.title || 'Replace file' } ).prepend( config.actionIcons.replace );
 			this.$inspectorReplace.on( 'click', async () => {
 				if ( ! await this.persistInspectorChanges() ) return;
@@ -525,13 +530,14 @@
 					this.$inspectorFilePanel,
 					this.$inspectorExifPanel,
 					this.$inspectorOptimizationPanel,
-					this.$inspectorNotice,
 					$( '<div class="uplink-mbe-modal-inspector-actions" />' ).append(
 						this.$inspectorEditImage,
-					this.$inspectorReplace,
+						this.$inspectorReplace,
+						this.$inspectorOptimize,
 						$( '<button type="button" class="button uplink-mbe-modal-inspector-save" />' ).text( config.strings.saveAction ).attr( { title: config.strings.saveChanges, 'aria-label': config.strings.saveChanges } ).prepend( config.actionIcons.save ),
 						this.$inspectorInsert
-					)
+					),
+					this.$inspectorNotice
 				)
 			);
 			this.$content = $( '<div class="uplink-mbe-modal-content" />' ).append(
@@ -579,7 +585,6 @@
 
 		remove() {
 			window.clearTimeout( this.searchTimer );
-			window.clearTimeout( this.inspectorSaveTimer );
 			if ( this.inspectorDirty ) this.persistInspectorChanges();
 			this.controller.$el.closest( '.media-modal' ).removeClass( 'uplink-mbe-collections-active uplink-mbe-has-selection uplink-mbe-has-inspector uplink-mbe-metadata-only' );
 			return wp.media.View.prototype.remove.apply( this, arguments );
@@ -950,7 +955,6 @@
 		showInspector( id ) {
 			const media = this.media.find( ( item ) => Number( item.id ) === Number( id ) );
 			if ( ! media ) return;
-			window.clearTimeout( this.inspectorSaveTimer );
 			this.inspectorDirty = false;
 			const opening = ! this.inspectedId;
 			this.inspectedId = Number( id );
@@ -966,6 +970,7 @@
 			);
 			this.$inspectorFilename.text( media.filename || media.title );
 			this.$inspectorReplace.prop( 'hidden', ! media.canEdit || ! window.uplinkMbeReplacement );
+			this.$inspectorOptimize.prop( 'hidden', ! window.uplinkMbeCreateConversion || ! ( media.canConvert || ( media.conversion && media.canRestore ) ) );
 			this.$inspectorTitle.val( media.title || '' );
 			this.$inspectorAlt.val( media.alt || '' );
 			this.$inspectorDecorative.prop( 'checked', Boolean( media.decorative ) );
@@ -1083,30 +1088,31 @@
 			this.$( '.uplink-mbe-modal-inspector-save' ).prop( 'disabled', this.inspectorSavesPending > 0 || JSON.stringify( this.inspectorValues() ) === this.inspectorSavedValues );
 		},
 
-		scheduleInspectorSave() {
+		markInspectorDirty() {
 			if ( ! this.inspectedId ) return;
 			this.inspectorDirty = true;
+			if ( this.$inspectorNotice.hasClass( 'is-saved' ) ) {
+				this.$inspectorNotice.removeClass( 'is-saved' ).text( '' );
+			}
 			this.updateInspectorSaveState();
 			this.syncInspectorAttachmentModel( this.inspectorValues() );
-			window.clearTimeout( this.inspectorSaveTimer );
-			this.inspectorSaveTimer = window.setTimeout( () => this.persistInspectorChanges(), 500 );
 		},
 
 		saveInspectorChange() {
 			if ( ! this.inspectedId ) return;
-			this.inspectorDirty = true;
-			this.updateInspectorSaveState();
-			this.syncInspectorAttachmentModel( this.inspectorValues() );
-			window.clearTimeout( this.inspectorSaveTimer );
+			this.markInspectorDirty();
 			this.persistInspectorChanges();
 		},
 
-		persistInspectorChanges( force = false ) {
-			if ( ! this.inspectedId || ( ! force && ! this.inspectorDirty ) ) return this.inspectorSaveChain;
-			window.clearTimeout( this.inspectorSaveTimer );
+		persistInspectorChanges() {
+			if ( ! this.inspectedId || ! this.inspectorDirty ) return this.inspectorSaveChain;
 			const values = this.inspectorValues();
 			const attachmentId = Number( values.attachment_id );
+			const snapshot = JSON.stringify( values );
 			this.inspectorDirty = false;
+			if ( ! this.inspectorSavesPending && snapshot === this.inspectorSavedValues ) {
+				return Promise.resolve( true );
+			}
 			this.syncInspectorAttachmentModel( values );
 			this.inspectorSavesPending += 1;
 			this.updateInspectorSaveState();
@@ -1119,25 +1125,27 @@
 				.then( async () => {
 					let saved = false;
 					try {
-						const data = await request( 'uplink_mbe_update_attachment', values );
-						const index = this.media.findIndex( ( item ) => Number( item.id ) === attachmentId );
-						if ( index >= 0 ) this.media[ index ] = data;
-						if ( this.inspectedId === attachmentId ) this.inspectorSavedValues = JSON.stringify( values );
+						if ( this.inspectedId !== attachmentId || snapshot !== this.inspectorSavedValues ) {
+							const data = await request( 'uplink_mbe_update_attachment', values );
+							const index = this.media.findIndex( ( item ) => Number( item.id ) === attachmentId );
+							if ( index >= 0 ) this.media[ index ] = data;
+							if ( this.inspectedId === attachmentId ) this.inspectorSavedValues = snapshot;
+						}
 						saved = true;
 						return true;
 					} catch ( error ) {
 						if ( this.inspectedId === attachmentId ) {
 							this.inspectorDirty = true;
-							this.$inspectorNotice.text( '' ).removeClass( 'is-saving is-error is-saved' );
-							window.uplinkMbeToast( error.message, 'error' );
+							this.$inspectorNotice.removeClass( 'is-saving is-saved' ).addClass( 'is-error' ).text( error.message );
 						}
 						return false;
 					} finally {
 						this.inspectorSavesPending = Math.max( 0, this.inspectorSavesPending - 1 );
 						this.updateInspectorSaveState();
 						if ( saved && this.inspectedId === attachmentId && 0 === this.inspectorSavesPending ) {
-							this.$inspectorNotice.text( '' ).removeClass( 'is-saving is-error is-saved' );
-							window.uplinkMbeToast( config.strings.saved );
+							const upToDate = snapshot === JSON.stringify( this.inspectorValues() );
+							this.inspectorDirty = ! upToDate;
+							this.$inspectorNotice.removeClass( 'is-saving is-error' ).toggleClass( 'is-saved', upToDate ).text( upToDate ? config.strings.saved : '' );
 						}
 					}
 				} );
@@ -1147,11 +1155,10 @@
 		async saveInspector( event ) {
 			event?.preventDefault?.();
 			const attachmentId = this.inspectedId;
-			if ( ! await this.persistInspectorChanges( true ) || this.inspectedId !== attachmentId ) return;
+			if ( ! await this.persistInspectorChanges() || this.inspectedId !== attachmentId || this.inspectorDirty ) return;
 			this.renderMedia();
 			this.showInspector( attachmentId );
-			this.$inspectorNotice.text( '' ).removeClass( 'is-saving is-error is-saved' );
-			window.uplinkMbeToast( config.strings.saved );
+			this.$inspectorNotice.addClass( 'is-saved' ).text( config.strings.saved );
 		},
 
 		editInspectedImage( event ) {
@@ -1182,6 +1189,46 @@
 			if ( media.imageEditUrl || media.editUrl ) {
 				window.location.href = media.imageEditUrl || media.editUrl;
 			}
+		},
+
+		async optimizeInspectedImage() {
+			const id = this.inspectedId;
+			if ( this.optimizationDialog || ! await this.persistInspectorChanges() || id !== this.inspectedId || this.optimizationDialog ) return;
+			const media = this.media.find( item => Number( item.id ) === id );
+			if ( ! media || ! window.uplinkMbeCreateConversion || ! ( media.canConvert || ( media.conversion && media.canRestore ) ) ) return;
+
+			const $dialog = $( '<dialog class="uplink-mbe-comparison-dialog uplink-mbe-picker-optimization uplink-mbe-optimization-theme wa-theme-default" />' ).attr( 'aria-label', config.strings.optimizeImage );
+			const $done = $( '<button type="button" class="button" autofocus />' ).text( config.strings.close );
+			const $root = $( '<div />' );
+			const $mediaModal = this.controller.$el.closest( '.media-modal' );
+			$dialog.append( $( '<header />' ).append( $( '<h2 />' ).text( media.filename ), $done ), $root );
+			const dialog = $dialog[0];
+			this.optimizationDialog = dialog;
+			const refresh = async () => {
+				const data = await request( 'uplink_mbe_get_attachment', { attachment_id: id } );
+				Object.assign( media, data );
+				await hydrateAttachment( wp.media.attachment( id ), id );
+				this.renderMedia();
+				if ( id === this.inspectedId ) this.showInspector( id );
+				return data;
+			};
+			const converter = window.uplinkMbeCreateConversion( $root[0], {
+				onChange: refresh,
+				colorSource: $mediaModal[0],
+				dialogHost: dialog,
+				onBusy: busy => $done.prop( 'disabled', busy ),
+			} );
+			$done.on( 'click', () => dialog.close() );
+			$dialog.on( 'keydown', event => event.stopPropagation() );
+			$dialog.on( 'cancel', event => { if ( $done.prop( 'disabled' ) ) event.preventDefault(); } );
+			$dialog.one( 'close', () => {
+				converter.destroy();
+				this.optimizationDialog = null;
+				$dialog.remove();
+			} );
+			$mediaModal.after( $dialog );
+			converter.render( media );
+			dialog.showModal();
 		},
 
 		async insertInspected( event ) {
@@ -1226,8 +1273,12 @@
 		},
 
 		selectCollection( event ) {
-			this.filter = event.currentTarget.dataset.filter;
-			this.collectionId = Number( event.currentTarget.dataset.collection ) || 0;
+			this.showCollection( event.currentTarget.dataset.filter, Number( event.currentTarget.dataset.collection ) || 0 );
+		},
+
+		showCollection( filter, collectionId ) {
+			this.filter = filter;
+			this.collectionId = collectionId;
 			this.controller.uplinkMbeCollectionFilter = this.filter;
 			this.controller.uplinkMbeCollectionId = this.collectionId;
 			this.page = 1;
@@ -1425,10 +1476,20 @@
 		selectPrototype.bindHandlers = function () {
 			originalBindHandlers.apply( this, arguments );
 			patchManagerUploadTransition();
+			const handleUpload = ( attachment ) => {
+				if ( activeUploadFrame !== this || watchedUploads.has( attachment ) ) return;
+				watchedUploads.add( attachment );
+				this.uplinkMbeTrackUpload?.( attachment );
+				watchUpload( this, attachment );
+			};
 			this.on( 'select', function () {
 				this.state().get( 'selection' )?.each( normalizeAttachmentIdentity );
 			}, this );
 			this.on( 'open', function () {
+				// The queue is global. Closed frames must not assign future uploads.
+				activeUploadFrame = this;
+				this.stopListening( wp.Uploader.queue, 'add', handleUpload );
+				this.listenTo( wp.Uploader.queue, 'add', handleUpload );
 				applyFrameTheme( this );
 				if ( this.acf?.get && this.acf?.set && ! this.uplinkMbeAcfSelectionPatched ) {
 					const acfSelect = this.acf.get( 'select' );
@@ -1453,12 +1514,10 @@
 				window.requestAnimationFrame( () => renderUploadWorkspace( this ) );
 			}, this );
 			this.on( 'close', function () {
+				this.stopListening( wp.Uploader.queue, 'add', handleUpload );
+				if ( activeUploadFrame === this ) activeUploadFrame = null;
 				restoreCimoOptimization( this );
 			}, this );
-			this.listenTo( wp.Uploader.queue, 'add', function ( attachment ) {
-				this.uplinkMbeTrackUpload?.( attachment );
-				watchUpload( this, attachment );
-			} );
 			this.on( 'content:render:uplink-mbe-collections', function () {
 				this.$el.removeClass( 'hide-toolbar' );
 				this.content.set( new CollectionsView( { controller: this } ) );
